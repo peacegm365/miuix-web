@@ -13,17 +13,20 @@ $('#actionMode').onchange = e => {
 };
 
 $('#notify').onchange = e => $('#preview').disabled = !e.target.checked;
-const wheel = $('mx-wheel');
+const wheel = $('#intervalSheet mx-wheel');
 $('[data-mx-open=intervalSheet]').onclick = () => wheel.value = parseInt($('#intervalValue').textContent);
 $('#intervalSheet form').onsubmit = e => {
   if (e.submitter.value === 'save') $('#intervalValue').textContent = `${wheel.value} 分钟`;
 };
-$('#soundMode form').onsubmit = e => {
-  if (!e.submitter.value) return;
-  $('#soundMode [aria-pressed=true]').setAttribute('aria-pressed','false');
-  e.submitter.setAttribute('aria-pressed','true');
-  $('#soundValue').textContent = e.submitter.value;
+const clock = [...document.querySelectorAll('#timeSheet mx-wheel')];
+$('[data-mx-open=timeSheet]').onclick = () => {
+  const parts = $('#timeValue').textContent.split(':');
+  clock.forEach((wheel,i) => wheel.value = parts[i]);
 };
+$('#timeSheet form').onsubmit = e => {
+  if (e.submitter.value === 'save') $('#timeValue').textContent = clock.map(w => String(w.value).padStart(2,'0')).join(':');
+};
+$('#inboxPages [data-longpress]').addEventListener('longpress', () => $('#messages').click());
 const amount = $('#amount');
 amount.oninput = () => {
   $('#progressBar').value = amount.value;
@@ -46,31 +49,40 @@ $('#feed').addEventListener('refresh', event => setTimeout(() => {
   event.detail.done();
   Miuix.snackbar('已刷新');
 },700));
-const picker = $('mx-color');
+const picker = $('#colorPicker');
+const hue = $('#hue');
 const palette = $('mx-palette');
-palette.oninput = () => picker.value = palette.value + picker.value.slice(7);
-picker.oninput = () => palette.value = picker.value;
+palette.oninput = () => hue.value = picker.value = palette.value + picker.value.slice(7);
+picker.oninput = () => hue.value = palette.value = picker.value;
+hue.oninput = () => picker.value = palette.value = hue.value;
 const searchPanel = $('#searchPanel');
 const query = $('#searchPanel input');
 $('#searchPanel .mx-icon-btn').onclick = () => searchPanel.close();
-query.oninput = () => {
-  const matches = $('#matches');
+function showMatches(input, matches) {
+  const term = input.value.trim().toLowerCase();
   matches.replaceChildren();
   for (const section of document.querySelectorAll('[data-kind=common]')) {
     const heading = section.querySelector('h2');
-    if (!section.textContent.toLowerCase().includes(query.value.trim().toLowerCase())) continue;
+    const content = section.contains(quick) ? heading : section;
+    if (section.contains(input) || !content.textContent.toLowerCase().includes(term)) continue;
     const button = document.createElement('button');
     button.className = 'mx-row';
     button.textContent = heading.firstChild.textContent;
     button.onclick = () => {
-      searchPanel.close();
-      section.scrollIntoView();
+      if (searchPanel.open) searchPanel.close();
+      else document.activeElement.blur();
+      section.scrollIntoView({block:'center'});
     };
     matches.append(button);
   }
   if (!matches.childElementCount) matches.textContent = '无匹配控件';
-};
+}
+const quick = $('#quickSearch input');
+query.oninput = () => showMatches(query,$('#matches'));
 query.oninput();
+quick.oninput = () => showMatches(quick,$('#quickResults'));
+quick.oninput();
+$('#quickSearch').addEventListener('mx-search', () => $('#quickResults button')?.click());
 
 function options(id, labels, current) {
   for (const [value, text] of labels) {
@@ -90,7 +102,7 @@ $('#glassMaterial').onchange = e => $('#lens').dataset.material = e.target.value
 
 document.addEventListener('change', e => {
   const name = e.target.dataset.mxOpen;
-  if (!name) return;
+  if (!['appearance','view','sortOptions'].includes(name)) return;
   if (name === 'appearance') Miuix.setTheme(e.target.value);
   const selected = $(`#${name} [role=menuitemradio][aria-checked=true]`);
   for (const label of document.querySelectorAll(`[data-mx-open="${name}"] :is(.mx-summary,.mx-value)`)) {

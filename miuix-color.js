@@ -125,9 +125,14 @@
       this.space=this.querySelector('select');
       for (const name in channels) this.space.add(new Option(name,name));
       this.space.value=this.getAttribute('space') || 'HSV';
-      this.rows=Array.from({length:4},()=>{
+      const single = this.getAttribute('channel');
+      this.space.parentElement.hidden = !!single || this.hasAttribute('no-preview');
+      this.querySelector('output').hidden = this.space.parentElement.hidden;
+      this.rows=Array.from({length:4},(_,i)=>{
         const label=document.createElement('label');
         label.innerHTML='<span></span><input type="range"><output></output>';
+        const key = i===3 ? 'alpha' : channels[this.space.value][i];
+        label.hidden = single ? key!==single : i===3 && this.hasAttribute('no-alpha');
         this.append(label);
         return label.querySelector('input');
       });
@@ -166,13 +171,14 @@
       this.style.setProperty('--color',this.value);
       this.querySelector('output').value=this.value.toUpperCase();
       this.rows.forEach((input,i)=>{
+        if (input.parentElement.hidden) return;
         input.nextElementSibling.value=input.value;
         const stops=Array.from({length:25},(_,j)=>{
           const coord=this.coords.slice();
           coord[i]=Number(input.min)+(input.max-input.min)*j/24;
           return hex(i===3?[...this.rgb,coord[3]]:toRGB(this.space.value,coord));
         });
-        input.style.background=`linear-gradient(to right,${stops.join(',')})`;
+        input.style.backgroundImage=`linear-gradient(to right,${stops.join(',')})`;
       });
     }
   });

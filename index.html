@@ -132,21 +132,23 @@
         <hr class="mx-divider">
         <label class="mx-row"><span class="mx-grow">显示通知内容</span><input class="mx-check" type="checkbox" id="preview" checked></label>
         <button class="mx-row mx-arrow" data-mx-open="intervalSheet" aria-haspopup="dialog"><span class="mx-grow">提醒间隔</span><span class="mx-value" id="intervalValue">10 分钟</span></button>
-        <button class="mx-row" data-mx-open="soundMode" aria-haspopup="dialog"><span class="mx-grow">提醒方式</span><span class="mx-value" id="soundValue">响铃</span><mx-symbol name="ArrowDown"></mx-symbol></button>
+        <button class="mx-row" value="响铃" data-mx-open="soundMode" aria-haspopup="dialog"><span class="mx-grow">提醒方式</span><span class="mx-value" id="soundValue">响铃</span><mx-symbol name="ArrowDown"></mx-symbol></button>
       </div>
     </section>
     <section data-kind="common" hidden>
       <h2>屏幕亮度 <small>Slider · RangeSlider</small></h2>
       <div class="mx-card mx-glass">
-        <label class="mx-row"><span>亮度</span><output for="brightness" data-unit="%"></output><input id="brightness" class="mx-slider" type="range" value="65"></label>
+        <label class="mx-row"><span>亮度</span><output for="brightness" data-unit="%"></output><input id="brightness" class="mx-slider" data-mx-points="25,50,75" type="range" value="65"></label>
         <div class="mx-row"><span>自动调节范围</span><span class="mx-value"><output for="low"></output>–<output for="high" data-unit="%"></output></span>
-          <div class="mx-dual"><input class="mx-slider" id="low" type="range" value="20" aria-label="最低亮度"><input class="mx-slider" id="high" type="range" value="85" aria-label="最高亮度"></div>
+          <div class="mx-dual" data-mx-points="25,50,75"><input class="mx-slider" id="low" type="range" value="20" aria-label="最低亮度"><input class="mx-slider" id="high" type="range" value="85" aria-label="最高亮度"></div>
         </div>
       </div>
     </section>
     <section data-kind="common" hidden>
       <h2>排序方式 <small>RadioButtonPreference</small></h2>
       <div class="mx-card mx-glass">
+        <button class="mx-row" data-mx-open="groupOrder" aria-haspopup="menu"><span class="mx-grow">相册排序</span><span class="mx-value">日期 · 降序</span></button>
+        <hr class="mx-divider">
         <label class="mx-row"><span class="mx-grow">按名称</span><input class="mx-radio" type="radio" name="order" checked></label>
         <label class="mx-row"><span class="mx-grow">按日期</span><input class="mx-radio" type="radio" name="order"></label>
         <label class="mx-row"><span class="mx-grow">按大小</span><input class="mx-radio" type="radio" name="order"></label>
@@ -155,7 +157,7 @@
     <section data-kind="common" hidden>
       <h2>进度与反馈 <small>Progress · SnackbarHost</small></h2>
       <div class="mx-card mx-glass mx-pad workspace">
-        <input type="range" class="mx-slider mx-vertical" id="amount" aria-label="进度" value="60">
+        <input type="range" class="mx-slider mx-vertical" id="amount" data-mx-points="20,50,75" aria-label="进度" value="60">
         <div class="mx-grow stack">
           <div class="actions"><span id="progressRing" class="mx-ring" role="progressbar" aria-label="当前进度"></span><output for="amount" data-unit="%"></output><span class="mx-ring mx-indeterminate"></span><span class="mx-spinner"></span></div>
           <progress class="mx-progress" id="progressBar" max="100" aria-label="当前进度"></progress>
@@ -181,24 +183,68 @@
       </div>
     </section>
     <section data-kind="common" hidden>
-      <h2>搜索 <small>GlassSearchOverlay</small></h2>
+      <h2>搜索 <small>SearchBar · GlassSearchOverlay</small></h2>
+      <div class="mx-search-bar" id="quickSearch">
+        <div class="mx-search mx-glass"><mx-symbol name="Search"></mx-symbol><input type="search" aria-expanded="false" aria-controls="quickResults" aria-label="搜索设置" placeholder="搜索设置"><button type="button" class="mx-clear" aria-label="清除">×</button></div>
+        <div class="mx-results mx-card mx-glass" id="quickResults" hidden></div>
+      </div>
       <button class="mx-search mx-glass" data-mx-open="searchPanel" aria-haspopup="dialog"><mx-symbol name="Search"></mx-symbol>搜索通用控件</button>
     </section>
     <section data-kind="common" hidden>
       <h2>页面与刷新 <small>BreadcrumbBar · PullToRefresh</small></h2>
-      <mx-stack class="mx-card mx-glass">
-        <div data-page="home"><button class="mx-row mx-arrow" data-go="inbox"><mx-symbol name="Folder"></mx-symbol><span class="mx-grow">消息列表</span></button></div>
-        <div data-page="inbox" hidden>
-          <nav class="mx-crumbs" aria-label="当前位置"><button class="mx-btn mx-flat" data-back>首页</button><span>消息</span><button id="refreshBtn" aria-label="刷新" class="mx-icon-btn mx-flat"><mx-symbol name="Refresh"></mx-symbol></button></nav>
-          <mx-refresh class="mx-scroll" id="feed"><div class="mx-row">下拉刷新</div><div class="mx-row">通知设置</div><div class="mx-row">系统更新</div><div class="mx-row">设备管理</div></mx-refresh>
+      <mx-stack class="mx-card mx-glass" id="inboxPages">
+        <div data-page="home">
+          <button type="button" class="mx-card mx-glass mx-pad" data-go="inbox" data-press="tilt" data-longpress>
+            <mx-symbol name="Notifications"></mx-symbol> 消息列表<span class="mx-summary">点击展开，长按查看未读消息</span>
+          </button>
+        </div>
+        <div data-page="inbox" data-transition="expand" hidden>
+          <div class="mx-bar"><nav class="mx-crumbs mx-grow" aria-label="当前位置"><button data-back>首页</button><span aria-current="page">消息</span></nav><button id="refreshBtn" aria-label="刷新" class="mx-icon-btn mx-flat"><mx-symbol name="Refresh"></mx-symbol></button></div>
+          <mx-scrollbar id="feedBar"><mx-refresh id="feed">
+            <button class="mx-row mx-arrow" data-go="notice"><span class="mx-grow">通知设置</span></button>
+            <button class="mx-row mx-arrow" data-go="update"><span class="mx-grow">系统更新</span></button>
+            <div class="mx-row">设备管理</div><div class="mx-row">文件传输</div><div class="mx-row">相册同步</div>
+          </mx-refresh></mx-scrollbar>
+        </div>
+        <div data-page="notice" hidden>
+          <nav class="mx-crumbs" aria-label="当前位置"><button data-go="home">首页</button><button data-back>消息</button><span aria-current="page">通知设置</span></nav>
+          <label class="mx-row"><span class="mx-grow">显示消息角标</span><input class="mx-switch" type="checkbox" checked></label>
+        </div>
+        <div data-page="update" data-transition="modal" hidden>
+          <h3 class="mx-subtitle">系统更新</h3><div class="mx-row">已是最新版本</div>
+          <button class="mx-btn mx-flat" data-back>返回消息</button>
         </div>
       </mx-stack>
+    </section>
+    <section data-kind="common" hidden>
+      <h2>滚轮选择 <small>NumberPicker</small></h2>
+      <button class="mx-card mx-glass mx-row mx-arrow" data-press="sink" data-mx-open="timeSheet" aria-haspopup="dialog"><span class="mx-grow">提醒时间</span><span class="mx-value" id="timeValue">08:30</span></button>
+    </section>
+    <section data-kind="common" hidden>
+      <h2>页面框架 <small>Scaffold · NavDisplay</small></h2>
+      <div class="mx-scaffold mx-card mx-glass" id="library">
+        <div class="mx-bar mx-small">文件库</div>
+        <mx-stack data-transition="none">
+          <div data-page="recent" id="recentFiles">
+            <mx-scrollbar horizontal><nav class="mx-crumbs" aria-label="最近文件路径"><button data-go="storage">内部存储</button><span>Documents</span><span>相册</span><span aria-current="page">最近添加</span></nav></mx-scrollbar>
+            <button class="mx-row mx-arrow" data-mx-open="previewWindow"><mx-symbol name="Image"></mx-symbol><span class="mx-grow">查看文件信息</span></button>
+          </div>
+          <div data-page="storage" id="storageFiles" hidden><button class="mx-row mx-arrow" data-go="recent"><mx-symbol name="Folder"></mx-symbol><span class="mx-grow">最近添加</span></button></div>
+        </mx-stack>
+        <nav class="mx-nav" aria-label="文件库导航">
+          <label><input type="radio" name="library" aria-controls="recentFiles" checked><mx-symbol name="Image"></mx-symbol>最近</label>
+          <label><input type="radio" name="library" aria-controls="storageFiles"><mx-symbol name="Folder"></mx-symbol>存储</label>
+        </nav>
+      </div>
     </section>
     <section data-kind="common" class="wide" hidden>
       <h2>颜色选择 <small>ColorPalette · ColorPicker</small></h2>
       <div class="mx-card mx-glass mx-pad stack">
         <mx-palette role="radiogroup" aria-label="调色板" value="#005ebb"></mx-palette>
-        <mx-color value="#005ebb"></mx-color>
+        <mx-color id="colorPicker" value="#005ebb"></mx-color>
+        <hr class="mx-divider">
+        <div class="mx-summary">独立色相滑块 · HSV</div>
+        <mx-color channel="H" space="HSV" id="hue" value="#005ebb"></mx-color>
       </div>
     </section>
     <section data-kind="materials" class="wide" hidden>
@@ -248,6 +294,17 @@
   <button role="menuitemradio" aria-checked="true">列表</button>
   <button role="menuitemradio" aria-checked="false">网格</button>
 </div>
+<div class="mx-menu" id="groupOrder" role="menu" data-mx-dismiss="none" aria-label="相册排序">
+  <div role="group" aria-label="依据">
+    <button role="menuitemradio" value="date" aria-checked="true"><span class="mx-grow"><span class="mx-label">日期</span><span class="mx-summary">按拍摄时间</span></span></button>
+    <button role="menuitemradio" value="name" aria-checked="false">名称</button>
+  </div>
+  <hr class="mx-divider">
+  <div role="group" aria-label="方向">
+    <button role="menuitemradio" value="asc" aria-checked="false">升序</button>
+    <button role="menuitemradio" value="desc" aria-checked="true">降序</button>
+  </div>
+</div>
 <div class="mx-menu" id="sort" role="menu" aria-label="排序方式">
   <button role="menuitemradio" aria-checked="true">按名称</button>
   <button role="menuitemradio" aria-checked="false">按日期</button>
@@ -279,16 +336,29 @@
 <dialog id="intervalSheet" class="mx-sheet mx-glass" aria-labelledby="intervalTitle">
   <form method="dialog">
     <h2 id="intervalTitle">提醒间隔（分钟）</h2>
-    <mx-wheel min="1" max="60" value="10" aria-label="分钟"></mx-wheel>
+    <mx-wheel min="1" max="60" value="10" wrap aria-label="分钟"></mx-wheel>
+    <div class="mx-actions"><button class="mx-dialog-btn" value="cancel">取消</button><button class="mx-dialog-btn mx-primary" value="save">确定</button></div>
+  </form>
+</dialog>
+<dialog class="mx-window mx-glass" id="previewWindow" aria-labelledby="previewTitle">
+  <div class="mx-caption"><span class="mx-grow" id="previewTitle">文件信息</span><button data-window="minimize" aria-label="最小化或恢复">−</button><button data-window="maximize" aria-label="最大化或恢复">□</button><button data-window="close" aria-label="关闭">×</button></div>
+  <div class="mx-pad">相册 · 最近添加<span class="mx-summary">拖动标题栏移动窗口，拖动右下角调整大小。</span></div>
+</dialog>
+<dialog class="mx-sheet mx-glass" id="timeSheet" aria-labelledby="timeTitle">
+  <form method="dialog">
+    <h2 id="timeTitle">提醒时间</h2>
+    <div class="mx-actions"><mx-wheel min="0" max="23" digits="2" rows="3" wrap aria-label="小时"></mx-wheel>：<mx-wheel min="0" max="59" digits="2" rows="3" wrap aria-label="分钟"></mx-wheel></div>
     <div class="mx-actions"><button class="mx-dialog-btn" value="cancel">取消</button><button class="mx-dialog-btn mx-primary" value="save">确定</button></div>
   </form>
 </dialog>
 <dialog id="soundMode" class="mx-dialog mx-glass" aria-labelledby="soundTitle">
   <h2 id="soundTitle">提醒方式</h2>
   <form method="dialog">
-    <button class="mx-row" value="响铃" aria-pressed="true">响铃</button>
-    <button class="mx-row" value="振动" aria-pressed="false">振动</button>
-    <button class="mx-row" value="静音" aria-pressed="false">静音</button>
+    <div class="mx-choices">
+      <button class="mx-row" value="响铃" aria-pressed="true"><span class="mx-grow"><span class="mx-label">响铃</span><span class="mx-summary">使用通知铃声</span></span></button>
+      <button class="mx-row" value="振动" aria-pressed="false">振动</button>
+      <button class="mx-row" value="静音" aria-pressed="false">静音</button>
+    </div>
     <div class="mx-actions"><button class="mx-dialog-btn">取消</button></div>
   </form>
 </dialog>

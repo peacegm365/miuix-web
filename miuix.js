@@ -13,18 +13,42 @@
 
   function updateSlider(input) {
     const group = input.closest('.mx-dual');
+    const track = group || input;
+    const min = Number(input.min || 0), max = Number(input.max || 100);
+    const [low,high] = group ? group.querySelectorAll('input') : [input];
+    const points = track.dataset.mxPoints?.split(',').map(Number).filter(p => p >= min && p <= max);
+    // Apply magnetic stops during dragging only; arrows must still reach every step.
+    if (points && (track.matches(':active') || group?.onpointermove)) {
+      let distance = (max-min)*Number(track.dataset.mxMagnet ?? .02);
+      const value = input.valueAsNumber;
+      for (const point of points) {
+        if (Math.abs(point-value) >= distance) continue;
+        input.value = point;
+        distance = Math.abs(point-value);
+      }
+    }
     if (group) {
-      const [low, high] = group.querySelectorAll('input');
       if (low.valueAsNumber > high.valueAsNumber) input.value = input === low ? high.value : low.value;
       high.setAttribute('aria-valuemin', low.value);
       low.setAttribute('aria-valuemax', high.value);
     }
-    const min = Number(input.min || 0);
-    const max = Number(input.max || 100);
-    const fraction = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
     // The thumb centre travels between 14px and width - 14px.
-    const fill = group ? (input === group.querySelector('input') ? '--mx-start' : '--mx-end') : '--mx-fill';
-    (group || input).style.setProperty(fill, `calc(${fraction * 100}% + ${14 - 28 * fraction}px)`);
+    const position = value => {
+      const fraction = max > min ? (value-min)/(max-min) : 0;
+      return `calc(${fraction*100}% + ${14-28*fraction}px)`;
+    };
+    const fill = group ? (input === low ? '--mx-start' : '--mx-end') : '--mx-fill';
+    track.style.setProperty(fill,position(input.valueAsNumber));
+    if (points) {
+      const vertical = track.matches('.mx-vertical');
+      const reverse = vertical || track.matches(':dir(rtl)');
+      const dots = points.map(point => {
+        const active = group ? point >= low.valueAsNumber && point <= high.valueAsNumber : point <= input.valueAsNumber;
+        const pos = position(reverse ? max+min-point : point);
+        return `radial-gradient(circle at ${vertical ? '50% '+pos : pos+' 50%'},${active ? '#fff9' : 'var(--mx-hint)'} 3px,transparent 4px)`;
+      });
+      track.style.setProperty('--mx-points',dots.join(',') || 'none');
+    }
     if (input.id) {
       document.querySelectorAll(`output[for="${CSS.escape(input.id)}"]`).forEach(out => {
         out.value = input.value + (out.dataset.unit || '');
@@ -127,6 +151,11 @@
 
   document.addEventListener('input', event => {
     if (event.target.matches('.mx-slider')) updateSlider(event.target);
+  },true);
+  document.addEventListener('change', ({target}) => {
+    if (target.matches('.mx-tabs.mx-scroll input:checked')) {
+      target.closest('label').scrollIntoView({block:'nearest',inline:'nearest'});
+    }
   });
   document.addEventListener('reset', event => requestAnimationFrame(() => init(event.target)));
 
@@ -567,7 +596,7 @@
     stack.push(entry);
     trigger.setAttribute('aria-expanded','true');
     if (!secondary && (entry.copy || entry.value)) anchor.classList.add('mx-source');
-    const current = entry.header || menu.querySelector('[aria-checked=true]') || menu.querySelector('button:enabled');
+    const current = entry.header || menu.querySelector('button:enabled[aria-checked=true]') || menu.querySelector('button:enabled');
     if (current && menu.scrollHeight > height) {
       const top = current.offsetTop;
       menu.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
@@ -596,6 +625,21 @@
     e.preventDefault();
   });
 
+  const choiceTitle = item => item.querySelector('.mx-label')?.textContent.trim() || item.textContent.trim();
+
+  document.addEventListener('submit', event => {
+    const item = event.submitter;
+    const choices = item?.closest('.mx-choices');
+    const opener = choices?.closest('dialog')?.mxOpener;
+    if (!opener || event.defaultPrevented || item.matches('[aria-pressed=true]')) return;
+    choices.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+    item.setAttribute('aria-pressed','true');
+    const value = opener.querySelector('.mx-value');
+    if (value) value.textContent = choiceTitle(item);
+    opener.value = item.value;
+    opener.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+
   document.addEventListener('click', event => {
     const target = event.target;
     const opener = target.closest('[data-mx-open], .mx-dropdown > summary');
@@ -620,6 +664,10 @@
         }
         dialog.returnValue = '';
         dialog.showModal();
+        if (dialog.querySelector('.mx-choices')) {
+          dialog.mxOpener = opener;
+          dialog.querySelector('.mx-choices button[aria-pressed=true]:enabled')?.focus();
+        }
         for (const wheel of dialog.querySelectorAll('mx-wheel')) wheel.align?.();
       }
     }
@@ -633,18 +681,23 @@
         item.setAttribute('aria-checked',item.getAttribute('aria-checked') !== 'true');
         dismissMode = 'none';
       } else if (item.matches('[role=menuitemradio]')) {
-        menu.querySelector('[role=menuitemradio][aria-checked=true]')?.setAttribute('aria-checked','false');
+        const group = item.closest('[role=group]') || menu;
+        for (const button of group.querySelectorAll('[role=menuitemradio][aria-checked=true]')) {
+          if ((button.closest('[role=group]') || menu) === group) button.setAttribute('aria-checked','false');
+        }
         item.setAttribute('aria-checked','true');
         const choice = trigger.closest('[data-choice]') || trigger;
-        const label = trigger.querySelector('.mx-value,.mx-summary');
-        if (label) label.textContent = item.textContent.trim();
-        const summary = (entry.header || entry.copy)?.querySelector('.mx-summary,.mx-value');
-        if (summary) summary.textContent = item.textContent.trim();
-        choice.value = item.value || item.textContent.trim();
+        const selected = [...menu.querySelectorAll('[role=menuitemradio][aria-checked=true]')];
+        const text = selected.map(choiceTitle).join(' · ');
+        for (const owner of [trigger,entry.header || entry.copy]) {
+          const label = owner?.querySelector('.mx-value') || owner?.querySelector('.mx-summary');
+          if (label) label.textContent = text;
+        }
+        choice.value = item.value || choiceTitle(item);
         choice.dispatchEvent(new Event('change',{bubbles:true}));
         dismissMode = 'level';
       }
-      const mode = item.dataset.mxDismiss || dismissMode;
+      const mode = item.dataset.mxDismiss || menu.dataset.mxDismiss || dismissMode;
       if (mode !== 'none') dismiss(mode === 'all');
     }
     const clear = target.closest('.mx-clear');
@@ -657,6 +710,7 @@
     }
     if (target.matches('.mx-dialog, .mx-sheet, .mx-search-overlay')) {
       const rect = target.getBoundingClientRect();
+      if (target.getAttribute('closedby') === 'none') return;
       if (event.clientX < rect.left || event.clientX > rect.right ||
           event.clientY < rect.top || event.clientY > rect.bottom) target.close();
     }
@@ -673,7 +727,7 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc1', init, setTheme, snackbar, updateSlider, openMenu };
+  window.Miuix = { version: '1.0.0rc2', init, setTheme, snackbar, updateSlider, openMenu };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
   else init();
 })();

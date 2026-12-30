@@ -5,7 +5,7 @@
 
 基于 [Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc07` 的非官方 OS4 玻璃与通用控件移植版。使用原生 HTML、CSS 和 JavaScript，不依赖 Compose 或前端框架。
 
-> `1.0.0rc1` 是 Miuix Web 的首个候选版本，并非稳定版。版本号独立于上游，当前版本见展示页标题下方或 `Miuix.version`。
+> 当前处于候选版本阶段，并非稳定版。版本号独立于上游，当前版本见展示页标题下方或 `Miuix.version`。
 
 ## 支持平台
 
@@ -22,7 +22,7 @@
 | `miuix.css`、`miuix.js` | 主题、布局、控件交互、弹簧动画与弹窗管理 |
 | `glassPresets.js`、`miuix-glass.js` | 玻璃样式与材质预设、背景模糊和折射 |
 | `symbols.js`、`miuix-symbol.js` | 可选的可变字重图标与 `<mx-symbol>` |
-| `miuix-controls.js` | 开关拖动、区间滑块、数字滚轮、下拉刷新、页面栈和底部弹窗拖动 |
+| `miuix-controls.js` | 开关拖动、区间滑块、滚轮、卡片长按、行内搜索、滚动条、下拉刷新、页面栈、浮窗与底部面板手势 |
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
 | `demo.css`、`demo.js` | 仅供展示页使用，接入控件库时无需引入 |
 
@@ -77,6 +77,25 @@
 | BreadcrumbBar / ScrollBar / PullToRefresh | `.mx-crumbs`、`.mx-scroll`；给 `<mx-refresh>` 限高，监听 `refresh`，刷新完成调用 `event.detail.done()` |
 | 页面导航 | `<mx-stack>` 的直接子项设 `data-page`；内部按钮用 `data-go` 或 `data-back`，支持侧滑返回 |
 | ColorPalette / ColorPicker | `<mx-palette>` 提供 7×13 色格，`<mx-color>` 调整 HSV、OkHsv、OkLab、OkLch 及透明度。示例将两者联动 |
+
+### 扩展交互与移植边界
+
+「通用」页包含以下可操作示例。除滑块标记、分组菜单、选择对话框和颜色通道外，交互扩展需加载 `miuix-controls.js`。
+
+| 组件 | 用法 |
+| --- | --- |
+| GlassCard / PressFeedback | `button.mx-card.mx-glass` 加 `data-press="sink"` 或 `tilt`。加 `data-longpress` 后监听 `longpress`，长按不重复触发普通点击。 |
+| NumberPicker | `<mx-wheel min="0" max="23" digits="2" rows="3" wrap></mx-wheel>`；`rows` 是不小于 3 的奇数，默认 5。`wrap` 可循环，`labels="低\|中\|高"` 按数值顺序替换显示文字，`disabled` 禁用。支持方向键、Home、End、PageUp 和 PageDown。 |
+| Slider / RangeSliderPreference | 在单滑块或 `.mx-dual` 容器上设置 `data-mx-points="25,50,75"` 可显示标记，拖动接近标记时吸附。`data-mx-magnet` 为量程比例，默认 `0.02`，设 `0` 关闭吸附。键盘仍按 `step` 调整。 |
+| DropdownEntry / SpinnerPreference | `.mx-menu` 中用 `role="group"` 包裹各组 `menuitemradio`，各组独立单选。菜单可统一指定 `data-mx-dismiss="none"`，单项可覆盖。用 `.mx-label` 标注主标题以排除摘要。`dialog` 的 `form[method=dialog]` 内用 `.mx-choices` 包裹带 `value` 和 `aria-pressed` 的选项按钮，取消放在组外。选择不同项时，触发按钮的 `value` 和 `.mx-value` 同步更新，并发出一次 `change`；取消不改变选择。 |
+| SearchBar / InputField | `.mx-search-bar` 下放 `.mx-search` 输入区和初始隐藏的 `.mx-results`；焦点进入展开，离开或 Esc 收起。监听 `expandedchange` 和 `mx-search`，`event.detail` 分别为展开状态和回车时的查询文字。结果由应用提供。 |
+| VerticalScrollBar / HorizontalScrollBar | `<mx-scrollbar>` 内放一个滚动容器，纵向给外层设置 `max-height`，横向给外层加 `horizontal` 并让内容超宽。滑块随滚动更新，支持拖动和空闲淡出。直接用 `.mx-scroll` 则保留浏览器滚动条。 |
+| PullToRefresh | 除 `refresh` 外可监听 `pullprogress` 获取 0 到 1 的进度。调用 `done()` 后短暂显示完成状态。 |
+| Scaffold / NavDisplay | `.mx-scaffold` 的三个子项分别放标题、正文、底部导航。`mx-stack` 或页面的 `data-transition` 可选 `modal`、`expand`、`none`；默认横向滑入并带下层视差。`expand` 从 `data-go` 按钮的矩形展开。导航、侧栏和标签单选项可用 `aria-controls` 指向页面 `id`；`data-go` 仍使用 `data-page` 值。可调用 `push(name)` / `back()`，监听 `navigate` 获取当前页名。栈只管理组件内页面，不修改浏览器历史。 |
+| MiuixWindow / CaptionBar | `dialog.mx-window` 配 `.mx-caption` 和 `[data-window=minimize]`、`maximize`、`close`。用 `[data-mx-open]` 打开非模态浮窗。拖动标题栏移动，拖动角落缩放；操作只影响网页内的浮窗。 |
+| 独立颜色通道 | 加载 `miuix-color.js`。例如 `<mx-color space="HSV" channel="H" value="#005ebb"></mx-color>`。HSV、OkHsv 支持 H/S/V，OkLab 支持 L/a/b，OkLch 支持 L/C/H，透明度统一为 `alpha`。可用 `no-preview` 隐藏预览及空间切换，`no-alpha` 隐藏透明度。 |
+
+按上游 `0.9.5-rc07` 公开组件的用途对应到 Web，不以同名函数数量衡量。旧版顶部栏、标签、非悬浮导航和弹窗外观不重复实现；排版、分隔线、普通按钮、基础表单等直接使用 HTML 和 CSS。系统窗口后端、原生预测返回、系统取色、震动、GPU 着色器以及 Compose 专有的布局和状态接口不作为独立 Web 组件。页面手势、玻璃折射与转场是浏览器近似实现，不保证参数或逐帧效果完全一致。
 
 ## 快速开始
 
