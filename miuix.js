@@ -1,0 +1,679 @@
+/* Miuix Web UI · SPDX-License-Identifier: Apache-2.0 */
+(() => {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+
+  function setTheme(mode, root = document.querySelector('.miuix')) {
+    root.dataset.mode = mode;
+    root.dataset.theme = mode === 'auto' ? (system.matches ? 'dark' : 'light') : mode;
+  }
+
+  system.addEventListener('change', () => {
+    document.querySelectorAll('.miuix[data-mode="auto"]').forEach(root => setTheme('auto', root));
+  });
+
+  function updateSlider(input) {
+    const group = input.closest('.mx-dual');
+    if (group) {
+      const [low, high] = group.querySelectorAll('input');
+      if (low.valueAsNumber > high.valueAsNumber) input.value = input === low ? high.value : low.value;
+      high.setAttribute('aria-valuemin', low.value);
+      low.setAttribute('aria-valuemax', high.value);
+    }
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const fraction = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
+    // The thumb centre travels between 14px and width - 14px.
+    const fill = group ? (input === group.querySelector('input') ? '--mx-start' : '--mx-end') : '--mx-fill';
+    (group || input).style.setProperty(fill, `calc(${fraction * 100}% + ${14 - 28 * fraction}px)`);
+    if (input.id) {
+      document.querySelectorAll(`output[for="${CSS.escape(input.id)}"]`).forEach(out => {
+        out.value = input.value + (out.dataset.unit || '');
+      });
+    }
+  }
+
+  function init(container = document) {
+    container.querySelectorAll('.miuix[data-mode="auto"]').forEach(root => setTheme('auto', root));
+    container.querySelectorAll('.mx-slider').forEach(updateSlider);
+    container.querySelectorAll('.mx-tabs:not(.mx-scroll), .mx-nav').forEach(initTrack);
+    container.querySelectorAll('.mx-rail').forEach(initRail);
+    container.querySelectorAll('.mx-top-bar').forEach(initTopBar);
+  }
+
+  function snackbar(message, root = document.querySelector('.miuix'), options = {}) {
+    let host = root.querySelector('.mx-snackbar-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'mx-snackbar-host';
+      host.setAttribute('role','status');
+      host.setAttribute('aria-atomic','false');
+      root.append(host);
+    }
+    const bar = document.createElement('div');
+    bar.className = 'mx-snackbar';
+    const text = document.createElement('span');
+    text.textContent = message;
+    bar.append(text);
+    const {label, run, withDismissAction, duration = 4000} = options;
+    const timer = duration === Infinity ? null : setTimeout(() => dismiss(),duration);
+    function dismiss(direction = 0) {
+      if (bar.inert) return;
+      bar.inert = true;
+      clearTimeout(timer);
+      const transform = direction ? `translateX(${direction * 100}%)` : 'translateY(12px)';
+      bar.animate({transform,opacity:0},{duration:reduced.matches ? 0 : 180,fill:'forwards'}).finished.then(() => bar.remove());
+    }
+    if (label) {
+      const button = document.createElement('button');
+      button.className = 'mx-btn mx-primary';
+      button.type = 'button';
+      button.textContent = label;
+      button.onclick = () => {
+        if (bar.inert) return;
+        dismiss();
+        run?.();
+      };
+      bar.append(button);
+    }
+    if (withDismissAction) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.setAttribute('aria-label','关闭');
+      close.textContent = '×';
+      close.onclick = () => dismiss();
+      bar.append(close);
+    }
+    bar.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
+      bar.setPointerCapture(e.pointerId);
+      bar.onpointermove = move => {
+        if (move.pointerId === e.pointerId) bar.style.transform = `translateX(${move.clientX-e.clientX}px)`;
+      };
+      bar.onpointerup = bar.onlostpointercapture = end => {
+        if (end.pointerId !== e.pointerId) return;
+        bar.onpointermove = bar.onpointerup = bar.onlostpointercapture = null;
+        const dx = end.clientX - e.clientX;
+        if (end.type === 'pointerup' && Math.abs(dx) >= bar.offsetWidth / 2) dismiss(Math.sign(dx));
+        else {
+          const from = bar.style.transform;
+          bar.style.transform = '';
+          if (from && !reduced.matches) bar.animate([{transform:from},{transform:'none'}],160);
+        }
+      };
+    };
+    host.prepend(bar);
+  }
+
+  // Keep the native popover's outside-click and Escape behavior.
+  document.addEventListener('toggle', event => {
+    const tip = event.target;
+    if (!tip.matches('.mx-rich[popover]') || event.newState !== 'open') return;
+    const anchor = event.source || document.querySelector(`[popovertarget="${CSS.escape(tip.id)}"]`);
+    if (!anchor) return;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const width = tip.offsetWidth, height = tip.offsetHeight;
+      const below = innerHeight - rect.bottom;
+      const top = below >= height + 16 || below >= rect.top ? rect.bottom + 8 : rect.top - height - 8;
+      tip.style.left = Math.max(8, Math.min(innerWidth-width-8,rect.left+(rect.width-width)/2)) + 'px';
+      tip.style.top = Math.max(8, Math.min(innerHeight-height-8,top)) + 'px';
+    };
+    const events = new AbortController();
+    place();
+    window.addEventListener('resize',place,{signal:events.signal});
+    document.addEventListener('scroll',place,{capture:true,signal:events.signal});
+    tip.addEventListener('beforetoggle', () => events.abort(),{once:true});
+  },true);
+
+  document.addEventListener('input', event => {
+    if (event.target.matches('.mx-slider')) updateSlider(event.target);
+  });
+  document.addEventListener('reset', event => requestAnimationFrame(() => init(event.target)));
+
+  // GlassMotion: independent leading/trailing edge springs stretch the indicator in flight.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Advance a damped spring by elapsed time, keeping velocity across target changes.
+  function advanceEdge(edge, dt, threshold = .05) {
+    const {position, velocity, target, damping, response} = edge;
+    const omega = 2*Math.PI/response;
+    const decay = damping*omega;
+    const frequency = omega*Math.sqrt(1-damping*damping);
+    const c = Math.cos(frequency*dt);
+    const s = frequency ? Math.sin(frequency*dt)/frequency : dt;
+    const fade = Math.exp(-decay*dt);
+    const offset = position-target;
+    edge.position = target + fade*(offset*c + (velocity+decay*offset)*s);
+    edge.velocity = fade*(velocity*c - (omega*omega*offset+decay*velocity)*s);
+    if (Math.abs(edge.position-target) < threshold && Math.abs(edge.velocity) < threshold*20) {
+      edge.position = target;
+      edge.velocity = 0;
+    }
+  }
+
+  function initTopBar(bar) {
+    const title = bar.nextElementSibling;
+    if (!title?.matches('.mx-large-title') || bar.dataset.mxReady) return;
+    bar.dataset.mxReady = 'true';
+    const scroller = bar.closest('.mx-scroll') || document;
+    let height, last;
+    function update() {
+      const y = scroller === document ? window.scrollY : scroller.scrollTop;
+      const progress = Math.min(1,Math.max(0,y / height));
+      if (progress === last) return;
+      last = progress;
+      bar.classList.toggle('mx-scrolled',progress > 0);
+      bar.classList.toggle('mx-compact',progress >= 1/3);
+      bar.style.setProperty('--mx-collapse',progress);
+      title.style.setProperty('--mx-title-fade',Math.min(1,progress*3));
+    }
+    function measure() {
+      height = Math.max(1,title.offsetHeight);
+      update();
+    }
+    measure();
+    new ResizeObserver(measure).observe(title);
+    scroller.addEventListener('scroll',update,{passive:true});
+  }
+
+  function initRail(rail) {
+    if (rail.querySelector('.mx-indicator')) return;
+    const chip = document.createElement('span');
+    chip.className = 'mx-indicator';
+    chip.setAttribute('aria-hidden','true');
+    rail.prepend(chip);
+    function align() {
+      const label = rail.querySelector('input:checked')?.closest('label');
+      chip.hidden = !label?.offsetHeight;
+      if (chip.hidden) return;
+      const top = label.offsetTop;
+      chip.style.height = label.offsetHeight+'px';
+      chip.style.translate = `0 ${top}px`;
+    }
+    const toggle = rail.querySelector('button[aria-expanded]');
+    toggle?.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded',rail.classList.toggle('mx-expanded'));
+      align();
+    });
+    rail.addEventListener('change',align);
+    new ResizeObserver(align).observe(rail);
+    align();
+  }
+
+  function initTrack(track) {
+    if (track.querySelector('.mx-indicator')) return;
+    const chip = document.createElement('span');
+    chip.className = 'mx-indicator';
+    chip.setAttribute('aria-hidden', 'true');
+    track.prepend(chip);
+    const overhang = track.matches('.mx-nav') ? 5 : 0;
+    const left = {}, right = {};
+    let frame, lastTime, trackWidth, drag;
+
+    function paint() {
+      // Only constrain the rendered edges: the free edge can still squeeze and rebound.
+      const inset = Math.min(3,trackWidth/2);
+      const end = trackWidth-inset;
+      const x = Math.max(inset,Math.min(end,left.position));
+      const width = Math.max(0,Math.min(end,right.position)-x);
+      chip.style.translate = x+'px';
+      chip.style.width = width+'px';
+    }
+    function tick(now) {
+      const dt = Math.max(0,now-lastTime)/1000;
+      lastTime = now;
+      advanceEdge(left,dt);
+      advanceEdge(right,dt);
+      paint();
+      frame = left.velocity || right.velocity || left.position !== left.target || right.position !== right.target
+        ? requestAnimationFrame(tick) : null;
+    }
+    function move(x, end, mode, movingRight = x > left.position) {
+      if (mode && x === left.target && end === right.target) return;
+      left.target = x;
+      right.target = end;
+      if (!mode || reduced.matches || left.position == null) {
+        cancelAnimationFrame(frame);
+        frame = null;
+        left.position = x;
+        right.position = end;
+        left.velocity = right.velocity = 0;
+        paint();
+        return;
+      }
+      for (const edge of [left,right]) {
+        const leading = movingRight ? edge === right : edge === left;
+        edge.damping = mode === 'drag' ? 1 : leading ? .7 : .75;
+        edge.response = mode === 'drag' ? .15 : leading ? .4 : .5;
+      }
+      if (frame == null) {
+        lastTime = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    }
+    function bounds(label, origin, scale) {
+      const rect = label.getBoundingClientRect();
+      return {label, x:(rect.left-origin)/scale-overhang, end:(rect.right-origin)/scale+overhang};
+    }
+    function align(mode) {
+      const selected = track.querySelector('input:checked')?.closest('label');
+      chip.hidden = !selected;
+      if (!selected) return;
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return;
+      // The bar can be scaled during a navigation/action handoff. Keep spring targets in layout pixels.
+      trackWidth = track.offsetWidth;
+      const {x,end} = bounds(selected,rect.left,rect.width/trackWidth);
+      move(x,end,mode);
+    }
+    new ResizeObserver(() => align()).observe(track);
+    track.addEventListener('change', () => align('settle'));
+    track.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      // Freeze hit regions for this gesture, independent of the stretched capsule.
+      const rect = track.getBoundingClientRect();
+      const origin = rect.left;
+      const scale = rect.width/track.offsetWidth;
+      const slots = [...track.querySelectorAll('label')].map(label => bounds(label,origin,scale));
+      const nearest = x => {
+        const distance = slot => Math.abs((slot.x+slot.end)/2 - (x-origin)/scale);
+        return slots.reduce((a,b) => distance(a) <= distance(b) ? a : b);
+      };
+      const first = nearest(e.clientX);
+      if (first.label.querySelector('input').disabled) return;
+      track.setPointerCapture(e.pointerId);
+      drag = {nearest, first, scale, current:first, start:e.clientX, last:e.clientX};
+      track.classList.add('mx-pressed');
+      first.label.classList.add('mx-touch');
+      move(first.x,first.end,'settle');
+    });
+    track.addEventListener('pointermove', e => {
+      if (!drag || !track.hasPointerCapture(e.pointerId)) return;
+      const travel = (e.clientX-drag.start)/drag.scale;
+      const delta = (e.clientX-drag.last)/drag.scale;
+      drag.last = e.clientX;
+      if (Math.abs(travel)<4 && !drag.moved) return;
+      drag.moved = true;
+      const next = drag.nearest(e.clientX);
+      const changed = next !== drag.current;
+      if (changed) {
+        drag.current.label.classList.remove('mx-touch');
+        next.label.classList.add('mx-touch');
+        drag.current = next;
+      }
+      const inset = overhang ? 0 : 3;
+      const limit = trackWidth-inset;
+      const width = drag.first.end-drag.first.x;
+      const x = Math.max(inset,Math.min(limit-width,drag.first.x+travel));
+      const end = x+width;
+      const trail = changed ? 0 : Math.min(Math.abs(delta)*4,60/devicePixelRatio);
+      move(delta > 0 && end < limit ? x-trail : x,
+        delta < 0 && x > inset ? end+trail : end, changed ? 'settle' : 'drag', delta > 0);
+    });
+    function release(e) {
+      if (!drag || !e.isPrimary) return;
+      const input = drag.nearest(e.clientX).label.querySelector('input');
+      drag.current.label.classList.remove('mx-touch');
+      drag = null;
+      track.classList.remove('mx-pressed');
+      if (e.type === 'pointerup' && !input.disabled && !input.checked) input.click();
+      else align('settle');
+    }
+    track.addEventListener('pointerup',release);
+    track.addEventListener('lostpointercapture',release);
+    align();
+  }
+
+  // GlassPopupSurface: place in the page layer, not inside a clipped glass card.
+  const stack = [];
+  const closingMenus = new WeakMap();
+  // GlassTransformPopup moves a visual copy, leaving the real control in layout.
+  function copyContent(anchor, layer, rect, style) {
+    const copy = document.createElement('span');
+    copy.className = 'mx-popup-copy';
+    copy.inert = true;
+    Object.assign(copy.style, {
+      left: rect.left+'px', top: rect.top+'px', width: rect.width+'px', height: rect.height+'px',
+      font: style.font, color: style.color, gap: style.gap, flexDirection: style.flexDirection
+    });
+    // Fade in only the button surface behind the moving glyphs, never a second set of glyphs.
+    const surface = document.createElement('span');
+    Object.assign(surface.style, {
+      position: 'absolute', inset: 0, zIndex: -1, opacity: 0, borderRadius: style.borderRadius,
+      background: style.background, boxShadow: style.boxShadow, backdropFilter: style.backdropFilter
+    });
+    copy.append(surface);
+    for (const node of anchor.childNodes) {
+      const child = node.cloneNode(true);
+      if (child instanceof HTMLElement) child.style.fontSize = getComputedStyle(node).fontSize;
+      copy.append(child);
+    }
+    copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    layer.append(copy);
+    return copy;
+  }
+
+  function morph(entry, opening) {
+    const {menu, rect, left, top, width, height, secondary, value, copy, items, start} = entry;
+    // Sample the in-flight geometry and material before replacing its timeline.
+    const previous = entry.motion?.[0];
+    const initial = previous && entry.sample(previous.currentTime || 0);
+    // A tap dismissed before the first paint has nothing to animate back.
+    const unseen = !opening && !previous.currentTime && !initial.size.position;
+    const target = opening ? 1 : 0;
+    const duration = reduced.matches || unseen ? 0 : secondary && !opening ? 220 : 400;
+    const [boundsResponse,centerResponse] = value
+      ? (opening ? [.35,.22] : [.22,.35])
+      : (opening ? [.4,.25] : [.28,.4]);
+    const at = (state, response, ms) => {
+      if (ms >= duration) return {position:target,velocity:0};
+      const edge = {position:0,velocity:0,...state,target,response,damping:secondary ? .95 : .8};
+      advanceEdge(edge,ms/1000,.0001);
+      return edge;
+    };
+    entry.sample = ms => {
+      const size = at(initial?.size,secondary ? (opening ? .35 : .2) : boundsResponse,ms);
+      if (secondary) return {size};
+      const center = at(initial?.center,centerResponse,ms);
+      const ramp = (from, delay, length) => from + (target-from)*Math.min(1,Math.max(0,(ms-delay)/length));
+      const fade = ramp(initial?.fade || 0,opening ? 0 : 50,80);
+      const alpha = copy ? ramp(initial?.alpha || 0,opening ? 50 : 0,80) : ramp(initial?.alpha || 0,0,opening ? 50 : 200);
+      const sharpness = opening ? 1 : ramp(initial.sharpness,0,200);
+      const cover = ramp(initial?.cover ?? 1,opening ? 0 : 180,opening ? 80 : 160);
+      return {size,center,fade,alpha,sharpness,cover};
+    };
+    const panel = [], content = [], icon = [], source = [];
+    const fromWidth = value ? width * .69 : Math.max(1,rect.width);
+    const fromHeight = value ? fromWidth * .2 : Math.max(1,rect.height);
+    const x = value ? (start ? left+fromWidth/2 : left+width-fromWidth/2) : rect.left+rect.width/2;
+    const y = value ? Math.max(top+fromHeight/2,Math.min(top+height-fromHeight/2,rect.top+rect.height/2)) : rect.top+rect.height/2;
+    const dx = x - left - width/2, dy = y - top - height/2;
+    const blur = 50 / devicePixelRatio;
+    // Sample the 80 ms icon dissolve more closely than the spring tail.
+    let elapsed = duration;
+    for (let ms=0; ms<=duration; ms += (value || (copy && ms<140)) ? 10 : 20) {
+      const state = entry.sample(ms);
+      const size = Math.max(0,state.size.position);
+      if (secondary) {
+        // Reveal full-size rows from the padded trigger, including when the panel shifts upward.
+        const rest = 1 - Math.min(1,size);
+        const inset = (width-rect.width)*rest;
+        const bottom = (height-rect.height-2*entry.padding)*rest;
+        panel.push({
+          transform:`translate(${(start ? rect.left-left : rect.right-left-width)*rest}px,${(rect.top-entry.padding-top)*rest}px)`,
+          clipPath:`inset(0 ${start ? inset : 0}px ${bottom}px ${start ? 0 : inset}px round 24px)`
+        });
+        continue;
+      }
+      const {fade,alpha,sharpness,cover} = state;
+      const center = state.center.position;
+      const w = fromWidth + (width-fromWidth)*size;
+      const h = value ? w*(.2+(height/width-.2)*size) : fromHeight+(height-fromHeight)*size;
+      const sx = w/width, sy = h/height;
+      const r = entry.radius + (24-entry.radius)*size;
+      const frame = {
+        transform:`translate(${dx*(1-center)}px,${dy*(1-center)}px) scale(${sx},${sy})`,
+        borderRadius:`${r/sx}px / ${r/sy}px`
+      };
+      if (copy) {
+        frame.offset = duration ? ms/duration : 1;
+        if (entry.floating) {
+          const mix = Math.min(1,size)*100;
+          frame.backgroundColor = `color-mix(in srgb, var(--mx-glass-tint) ${mix}%, ${entry.anchorTint})`;
+        }
+        frame.opacity = cover * (entry.floating ? 1 : fade);
+        source.push({offset:frame.offset, opacity:1-cover});
+        icon.push({offset:frame.offset, transform:`translate(${-dx*center}px,${-dy*center}px) scale(${w/fromWidth})`,
+          opacity:1-fade, filter:`blur(${blur*fade}px)`});
+      } else {
+        frame.opacity = value && opening && size <= .1 ? 0 : alpha;
+        if (value && !opening) frame.filter = `blur(${30*(1-sharpness)}px)`;
+      }
+      // Counter the panel's vertical stretch so glyphs scale uniformly.
+      if (items) content.push({offset:frame.offset, transform:`scaleY(${sx/sy})`, opacity:copy ? alpha : 1,
+        filter:copy ? `blur(${blur*(1-alpha)}px)` : 'none'});
+      panel.push(frame);
+      if (value && !opening && size <= .0001 && ms > 0) {
+        elapsed = ms;
+        break;
+      }
+    }
+    entry.motion?.forEach(animation => animation.cancel());
+    const timing = {duration:elapsed,fill:opening ? 'backwards' : 'both'};
+    entry.motion = [menu.animate(panel,timing)];
+    if (items) entry.motion.push(items.animate(content,timing));
+    if (copy) {
+      entry.motion.push(copy.animate(icon,timing));
+      if (!opening || initial) entry.motion.push(copy.firstElementChild.animate(source,timing));
+    }
+    return entry.motion[0];
+  }
+  function dismiss(all = false, restoreFocus = true) {
+    if (!stack.length) return;
+    const closing = stack.splice(all ? 0 : -1);
+    const parent = stack.at(-1);
+    if (parent) {
+      parent.menu.classList.remove('mx-stacked');
+      parent.menu.inert = false;
+    }
+    for (const entry of closing) {
+      const {menu, trigger, anchor, layer, home} = entry;
+      trigger.setAttribute('aria-expanded','false');
+      entry.header?.setAttribute('aria-expanded','false');
+      menu.classList.remove('mx-stacked');
+      menu.inert = true;
+      layer.style.pointerEvents = 'none';
+      const animation = morph(entry,false);
+      entry.finish = () => {
+        if (closingMenus.get(menu) !== entry || entry.motion[0] !== animation) return;
+        closingMenus.delete(menu);
+        entry.motion.forEach(animation => animation.cancel());
+        layer.remove();
+        if (entry.header) {
+          entry.header.nextElementSibling.remove();
+          entry.header.remove();
+        } else {
+          anchor.classList.remove('mx-source');
+          entry.items.replaceWith(...entry.items.childNodes);
+        }
+        menu.inert = false;
+        home.replaceWith(menu);
+      };
+      closingMenus.set(menu,entry);
+      animation.finished.then(entry.finish,entry.finish);
+    }
+    if (restoreFocus) closing[0].trigger.focus({preventScroll:true});
+  }
+  function openMenu(trigger, menu, bounds) {
+    const parent = stack.at(-1);
+    const secondary = !!parent?.menu.contains(trigger);
+    if (!secondary) dismiss(true,false);
+    const closing = closingMenus.get(menu);
+    const value = !bounds && !secondary && !trigger.matches('.mx-btn') && trigger.querySelector('.mx-value');
+    const anchor = value || trigger;
+    const copyAnchor = !secondary && !value && !bounds;
+    const align = secondary ? 'start' : value ? null : trigger.dataset.mxAlign;
+    const rect = secondary
+      ? new DOMRect(parent.left + trigger.offsetLeft,
+          parent.top + (parent.items?.offsetTop || 0) + trigger.offsetTop - parent.menu.scrollTop,
+          trigger.offsetWidth, trigger.offsetHeight)
+      : bounds || anchor.getBoundingClientRect();
+    // Only reverse a closing animation if its anchor and placement are still current.
+    if (closing?.trigger === trigger && closing.secondary === secondary && !!closing.copy === copyAnchor && !closing.value &&
+        closing.align === align && closing.viewportWidth === innerWidth && closing.viewportHeight === innerHeight &&
+        ['x','y','width','height'].every(key => Math.abs(closing.rect[key]-rect[key]) < 1)) {
+      closingMenus.delete(menu);
+      menu.inert = false;
+      closing.layer.style.pointerEvents = '';
+      showMenu(closing);
+      return;
+    }
+    closing?.finish();
+    const anchorStyle = getComputedStyle(anchor);
+    const radius = value ? 4 : Math.min(rect.height/2,parseFloat(anchorStyle.borderRadius) || 4);
+    const anchorTint = anchorStyle.backgroundColor;
+    const home = document.createComment('mx-menu');
+    const layer = document.createElement('div');
+    layer.className = 'mx-popup-layer';
+    let copy, items, header;
+    if (copyAnchor) copy = copyContent(anchor,layer,rect,anchorStyle);
+    menu.before(home);
+    layer.append(menu);
+    if (secondary) {
+      header = trigger.cloneNode(true);
+      header.removeAttribute('id');
+      header.removeAttribute('data-mx-open');
+      header.removeAttribute('aria-haspopup');
+      header.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      header.classList.add('mx-submenu-back');
+      header.type = 'button';
+      const divider = document.createElement('hr');
+      divider.className = 'mx-divider';
+      menu.prepend(header,divider);
+    } else {
+      items = document.createElement('div');
+      items.append(...menu.childNodes);
+      menu.append(items);
+    }
+    menu.style.minWidth = secondary ? parent.width+'px' : '';
+    trigger.closest('.miuix').append(layer);
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    const padding = secondary ? parseFloat(getComputedStyle(menu).paddingTop) : 0;
+    const rtl = getComputedStyle(trigger).direction === 'rtl';
+    const start = value ? rect.left+rect.width/2 <= innerWidth/2 : align === 'start' ? !rtl : rtl;
+    const alignedLeft = align === 'center' ? rect.left+(rect.width-width)/2 : start ? rect.left : rect.right-width;
+    const below = innerHeight-12-rect.top;
+    const down = secondary || height <= below || below >= rect.bottom-12;
+    const left = Math.max(12,Math.min(innerWidth-width-12,alignedLeft));
+    const top = Math.max(12,Math.min(innerHeight-height-12,down ? rect.top : rect.bottom-height));
+    menu.style.left = left+'px';
+    menu.style.top = top+'px';
+    const entry = {menu,trigger,anchor,layer,rect,left,top,width,height,secondary,home,copy,items,header,
+      padding,radius,start,value,anchorTint,align,rtl,viewportWidth:innerWidth,viewportHeight:innerHeight};
+    entry.floating = anchor.matches('.mx-glass,[data-glass],.mx-fab,.mx-top-bar.mx-compact .mx-icon-btn');
+    layer.onclick = e => { if (e.target === layer) dismiss(); };
+    layer.addEventListener('touchmove', e => {
+      if (e.target === layer && e.cancelable) e.preventDefault();
+    }, {passive:false});
+    showMenu(entry);
+  }
+  function showMenu(entry) {
+    const {menu,trigger,anchor,secondary,height} = entry;
+    if (secondary) {
+      const parent = stack.at(-1).menu;
+      parent.classList.add('mx-stacked');
+      parent.inert = true;
+      entry.header.setAttribute('aria-expanded','true');
+    }
+    stack.push(entry);
+    trigger.setAttribute('aria-expanded','true');
+    if (!secondary && (entry.copy || entry.value)) anchor.classList.add('mx-source');
+    const current = entry.header || menu.querySelector('[aria-checked=true]') || menu.querySelector('button:enabled');
+    if (current && menu.scrollHeight > height) {
+      const top = current.offsetTop;
+      menu.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
+    }
+    current?.focus({preventScroll:true});
+    morph(entry,true);
+  }
+  window.addEventListener('resize', () => dismiss(true));
+  document.addEventListener('scroll', e => {
+    if (stack.length && !stack.some(entry => entry.menu.contains(e.target))) dismiss(true,false);
+  }, true);
+  document.addEventListener('keydown', e => {
+    const entry = stack.at(-1);
+    if (!entry) return;
+    if (e.key === 'Escape' || e.key === (entry.rtl ? 'ArrowRight' : 'ArrowLeft')) {
+      dismiss();
+    } else if (e.key === (entry.rtl ? 'ArrowLeft' : 'ArrowRight')) {
+      const current = document.activeElement;
+      if (entry.menu.contains(current) && current.dataset.mxOpen) current.click();
+    } else if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const buttons = [...entry.menu.querySelectorAll('button:enabled')];
+      const index = buttons.indexOf(document.activeElement);
+      const step = e.key === 'ArrowUp' || e.shiftKey ? -1 : 1;
+      buttons[(index+step+buttons.length)%buttons.length]?.focus();
+    } else return;
+    e.preventDefault();
+  });
+
+  document.addEventListener('click', event => {
+    const target = event.target;
+    const opener = target.closest('[data-mx-open], .mx-dropdown > summary');
+    if (opener) {
+      const dialog = opener.dataset.mxOpen ? document.getElementById(opener.dataset.mxOpen) : opener.nextElementSibling;
+      if (dialog?.matches('.mx-menu')) {
+        event.preventDefault();
+        openMenu(opener,dialog);
+        return;
+      }
+      if (!dialog) return;
+      // Let showModal remember the menu's visible trigger, not the closing menu item.
+      dismiss(true);
+      if (dialog.matches('.mx-window')) {
+        dialog.classList.remove('mx-minimized');
+        dialog.show();
+      } else {
+        if (dialog.matches('.mx-sheet') && !dialog.querySelector('.mx-handle')) {
+          const handle = document.createElement('div');
+          handle.className = 'mx-handle';
+          dialog.prepend(handle);
+        }
+        dialog.returnValue = '';
+        dialog.showModal();
+        for (const wheel of dialog.querySelectorAll('mx-wheel')) wheel.align?.();
+      }
+    }
+    const item = target.closest('.mx-menu button');
+    const entry = stack.at(-1);
+    if (item && entry?.menu.contains(item)) {
+      const {menu,trigger} = entry;
+      if (item === entry.header) return dismiss();
+      let dismissMode = 'all';
+      if (item.matches('[role=menuitemcheckbox]')) {
+        item.setAttribute('aria-checked',item.getAttribute('aria-checked') !== 'true');
+        dismissMode = 'none';
+      } else if (item.matches('[role=menuitemradio]')) {
+        menu.querySelector('[role=menuitemradio][aria-checked=true]')?.setAttribute('aria-checked','false');
+        item.setAttribute('aria-checked','true');
+        const choice = trigger.closest('[data-choice]') || trigger;
+        const label = trigger.querySelector('.mx-value,.mx-summary');
+        if (label) label.textContent = item.textContent.trim();
+        const summary = (entry.header || entry.copy)?.querySelector('.mx-summary,.mx-value');
+        if (summary) summary.textContent = item.textContent.trim();
+        choice.value = item.value || item.textContent.trim();
+        choice.dispatchEvent(new Event('change',{bubbles:true}));
+        dismissMode = 'level';
+      }
+      const mode = item.dataset.mxDismiss || dismissMode;
+      if (mode !== 'none') dismiss(mode === 'all');
+    }
+    const clear = target.closest('.mx-clear');
+    if (clear) {
+      const input = clear.closest('.mx-search,.mx-field').querySelector('input,textarea');
+      if (input.disabled || input.readOnly) return;
+      input.value = '';
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+      input.focus();
+    }
+    if (target.matches('.mx-dialog, .mx-sheet, .mx-search-overlay')) {
+      const rect = target.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) target.close();
+    }
+    const step = target.closest('.mx-number [data-step]');
+    if (step) {
+      const input = step.closest('.mx-number').querySelector('input');
+      if (input.disabled || input.readOnly) return;
+      const old = input.value;
+      input.stepUp(Number(step.dataset.step));
+      if (old !== input.value) {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  });
+
+  window.Miuix = { version: '1.0.0rc1', init, setTheme, snackbar, updateSlider, openMenu };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
+  else init();
+})();
