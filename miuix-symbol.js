@@ -33,22 +33,15 @@
     if (pos !== raw.length || lengths.reduce((a,b) => a+b, 0) !== count) throw Error('Invalid Miuix outline');
     let start = 0;
     const paths = lengths.map(length => points.slice(start, start += length));
-    cache.set(symbol, paths);
-    return paths;
+    const outline = {paths};
+    cache.set(symbol, outline);
+    return outline;
   }
 
-  function symbol(name, weight = 330) {
-    if (!Object.hasOwn(Miuix.symbols, name)) throw RangeError(`Unknown symbol: ${name}`);
-    const item = Miuix.symbols[name];
-    weight = Math.min(700, Math.max(150, Number(weight) || 330));
-    const light = weight < 330;
-    const key = light ? 'min' : 'max';
-    const factor = Math.abs(weight - 330) / (light ? 180 : 370);
-    const delta = light ? item.advanceWidthDeltaMin : item.advanceWidthDeltaMax;
-    const width = (item.advanceWidth ?? 1330) + factor * (delta ?? 0);
+  function pathData(paths, key, factor) {
     const mid = (a,b) => [(a[0]+b[0])/2, (a[1]+b[1])/2];
     const path = [];
-    for (const contour of decode(item)) {
+    for (const contour of paths) {
       if (contour.length < 2) continue;
       const points = contour.map(p => [p.x + p[key][0]*factor, 1040 - p.y - p[key][1]*factor, p.on]);
       const last = points.at(-1);
@@ -65,15 +58,32 @@
       if (control) path.push('Q', control[0], control[1], start[0], start[1]);
       path.push('Z');
     }
+    return path.join(' ');
+  }
+
+  function symbol(name, weight = 330) {
+    if (!Object.hasOwn(Miuix.symbols, name)) throw RangeError(`Unknown symbol: ${name}`);
+    const item = Miuix.symbols[name];
+    weight = Math.min(700, Math.max(150, Number(weight) || 330));
+    const outline = decode(item);
+    // Keep one weight per outline, never a shared mutable SVG node.
+    if (outline.weight !== weight) {
+      const light = weight < 330;
+      const factor = Math.abs(weight - 330) / (light ? 180 : 370);
+      const delta = light ? item.advanceWidthDeltaMin : item.advanceWidthDeltaMax;
+      outline.width = (item.advanceWidth ?? 1330) + factor * (delta ?? 0);
+      outline.d = pathData(outline.paths, light ? 'min' : 'max', factor);
+      outline.weight = weight;
+    }
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${width} 1330`);
+    svg.setAttribute('viewBox', `0 0 ${outline.width} 1330`);
     svg.setAttribute('width', '1em');
     svg.setAttribute('height', '1em');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('fill', `var(--mx-symbol-color, ${item.color || 'currentColor'})`);
     const shape = document.createElementNS(ns, 'path');
-    shape.setAttribute('d', path.join(' '));
+    shape.setAttribute('d', outline.d);
     svg.append(shape);
     return svg;
   }

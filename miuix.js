@@ -184,8 +184,11 @@
     if (!title?.matches('.mx-large-title') || bar.dataset.mxReady) return;
     bar.dataset.mxReady = 'true';
     const scroller = bar.closest('.mx-scroll') || document;
-    let height, last;
+    const viewport = scroller === document ? document.documentElement : scroller;
+    viewport.classList.add('mx-collapsible');
+    let height = 0, last;
     function update() {
+      if (!height) return;
       const y = scroller === document ? window.scrollY : scroller.scrollTop;
       const progress = Math.min(1,Math.max(0,y / height));
       if (progress === last) return;
@@ -196,10 +199,15 @@
       title.style.setProperty('--mx-title-fade',Math.min(1,progress*3));
     }
     function measure() {
-      height = Math.max(1,title.offsetHeight);
+      const size = title.offsetHeight;
+      if (!size) return;
+      if (size !== height) {
+        height = size;
+        // A new scrollbar can resize the observed title. Write outside the observer cycle.
+        requestAnimationFrame(() => viewport.style.setProperty('--mx-title-height',height+'px'));
+      }
       update();
     }
-    measure();
     new ResizeObserver(measure).observe(title);
     scroller.addEventListener('scroll',update,{passive:true});
   }
@@ -224,8 +232,8 @@
       align();
     });
     rail.addEventListener('change',align);
+    chip.hidden = true;
     new ResizeObserver(align).observe(rail);
-    align();
   }
 
   function initTrack(track) {
@@ -298,6 +306,7 @@
     track.addEventListener('change', () => align('settle'));
     track.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0) return;
+      if (!trackWidth) align();
       // Freeze hit regions for this gesture, independent of the stretched capsule.
       const rect = track.getBoundingClientRect();
       const origin = rect.left;
@@ -349,7 +358,6 @@
     }
     track.addEventListener('pointerup',release);
     track.addEventListener('lostpointercapture',release);
-    align();
   }
 
   // GlassPopupSurface: place in the page layer, not inside a clipped glass card.
@@ -574,8 +582,6 @@
     const down = secondary || height <= below || below >= rect.bottom-12;
     const left = Math.max(12,Math.min(innerWidth-width-12,alignedLeft));
     const top = Math.max(12,Math.min(innerHeight-height-12,down ? rect.top : rect.bottom-height));
-    menu.style.left = left+'px';
-    menu.style.top = top+'px';
     const entry = {menu,trigger,anchor,layer,rect,left,top,width,height,secondary,home,copy,items,header,
       padding,radius,start,value,anchorTint,align,rtl,viewportWidth:innerWidth,viewportHeight:innerHeight};
     entry.floating = anchor.matches('.mx-glass,[data-glass],.mx-fab,.mx-top-bar.mx-compact .mx-icon-btn');
@@ -587,6 +593,14 @@
   }
   function showMenu(entry) {
     const {menu,trigger,anchor,secondary,height} = entry;
+    // Read scroll geometry with the panel measurement, before position and state writes.
+    const current = entry.header || menu.querySelector('button:enabled[aria-checked=true]') || menu.querySelector('button:enabled');
+    if (current && menu.scrollHeight > height) {
+      const top = current.offsetTop;
+      menu.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
+    }
+    menu.style.left = entry.left+'px';
+    menu.style.top = entry.top+'px';
     if (secondary) {
       const parent = stack.at(-1).menu;
       parent.classList.add('mx-stacked');
@@ -596,15 +610,13 @@
     stack.push(entry);
     trigger.setAttribute('aria-expanded','true');
     if (!secondary && (entry.copy || entry.value)) anchor.classList.add('mx-source');
-    const current = entry.header || menu.querySelector('button:enabled[aria-checked=true]') || menu.querySelector('button:enabled');
-    if (current && menu.scrollHeight > height) {
-      const top = current.offsetTop;
-      menu.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
-    }
     current?.focus({preventScroll:true});
     morph(entry,true);
   }
   window.addEventListener('resize', () => dismiss(true));
+  document.addEventListener('navigate', ({target}) => {
+    if (stack.length && target.contains(stack[0].trigger)) dismiss(true,false);
+  });
   document.addEventListener('scroll', e => {
     if (stack.length && !stack.some(entry => entry.menu.contains(e.target))) dismiss(true,false);
   }, true);
@@ -676,11 +688,12 @@
     if (item && entry?.menu.contains(item)) {
       const {menu,trigger} = entry;
       if (item === entry.header) return dismiss();
-      let dismissMode = 'all';
+      const radio = item.matches('[role=menuitemradio]');
+      let dismissMode = radio ? 'level' : 'all';
       if (item.matches('[role=menuitemcheckbox]')) {
         item.setAttribute('aria-checked',item.getAttribute('aria-checked') !== 'true');
         dismissMode = 'none';
-      } else if (item.matches('[role=menuitemradio]')) {
+      } else if (radio && item.getAttribute('aria-checked') !== 'true') {
         const group = item.closest('[role=group]') || menu;
         for (const button of group.querySelectorAll('[role=menuitemradio][aria-checked=true]')) {
           if ((button.closest('[role=group]') || menu) === group) button.setAttribute('aria-checked','false');
@@ -695,7 +708,6 @@
         }
         choice.value = item.value || choiceTitle(item);
         choice.dispatchEvent(new Event('change',{bubbles:true}));
-        dismissMode = 'level';
       }
       const mode = item.dataset.mxDismiss || menu.dataset.mxDismiss || dismissMode;
       if (mode !== 'none') dismiss(mode === 'all');
@@ -727,7 +739,7 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc2', init, setTheme, snackbar, updateSlider, openMenu };
+  window.Miuix = { version: '1.0.0rc3', init, setTheme, snackbar, updateSlider, openMenu };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
   else init();
 })();

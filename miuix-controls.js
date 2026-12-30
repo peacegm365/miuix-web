@@ -114,7 +114,7 @@
           if (row < this.base || row >= this.base+this.count) this.settle = setTimeout(() => this.align(),150);
         }
       };
-      this.value = this.getAttribute('value') ?? this.min;
+      this.select(Number(this.getAttribute('value') ?? this.min)-this.min,false,false);
       this.resize = new ResizeObserver(() => this.align());
       this.resize.observe(this.list);
     }
@@ -181,7 +181,6 @@
       this.events = new AbortController();
       view.addEventListener('scroll',sync,{signal:this.events.signal});
       view.addEventListener('load',sync,{capture:true,signal:this.events.signal});
-      sync();
     }
     disconnectedCallback() {
       this.events.abort();
@@ -233,11 +232,16 @@
     }
   });
 
+  // NavSettleEasing(response=.8, damping=.95), sampled every 25 ms over 500 ms.
+  const navCurve = 'linear(0,.0603,.1897,.338,.4794,.6023,.7032,.7829,.844,.8897,.9232,.9474,.9645,.9764,.9846,.9901,.9938,.9962,.9978,.9987,1)';
+  const easing = 'cubic-bezier(.2,.8,.2,1)';
   customElements.define('mx-stack', class extends HTMLElement {
     connectedCallback() {
       if (this.history) return;
+      this.fullscreen = this.hasAttribute('fullscreen');
+      this.browserHistory = this.hasAttribute('browser-history');
       this.history = [];
-      this.push(this.querySelector(':scope > [data-page]').dataset.page);
+      this.restore(this.browserHistory && history.state);
       this.onclick = e => {
         const link = e.target.closest('[data-go],[data-back]');
         if (!link || link.closest('mx-stack') !== this) return;
@@ -245,7 +249,7 @@
         else this.push(link.dataset.go,link);
       };
       this.onpointerdown = e => {
-        if (this.history.length < 2 || !e.isPrimary || e.button || e.target.closest('input,button,textarea,select,mx-stack') !== this) return;
+        if (this.history.length < 2 || this.pendingBack != null || !e.isPrimary || e.button || e.target.closest('input,button,textarea,select,mx-stack') !== this) return;
         const rect = this.getBoundingClientRect(), sign = this.matches(':dir(rtl)') ? -1 : 1;
         if ((sign > 0 ? e.clientX-rect.left : rect.right-e.clientX) > 26) return;
         const page = this.history.at(-1), previous = this.history.at(-2);
@@ -257,32 +261,75 @@
         previous.inert = true;
         page.style.zIndex = 1;
         let distance = 0;
+        this.finishMotion = () => {
+          this.onpointermove = this.onpointerup = this.onlostpointercapture = null;
+          page.style.transform = page.style.zIndex = previous.style.transform = previous.style.opacity = '';
+          previous.hidden = true;
+          previous.inert = false;
+          this.finishMotion = null;
+        };
         this.onpointermove = move => {
           distance = clamp((move.clientX-e.clientX)*sign,rect.width);
           page.style.transform = `translateX(${sign*distance}px)`;
           previous.style.transform = `translateX(${sign*(distance-rect.width)/4}px)`;
+          previous.style.opacity = this.coverOpacity(1-distance/rect.width);
         };
+        this.onpointermove(e);
         this.onpointerup = this.onlostpointercapture = end => {
           this.onpointermove = this.onpointerup = this.onlostpointercapture = null;
-          page.style.transform = page.style.zIndex = previous.style.transform = '';
-          previous.hidden = true;
-          previous.inert = false;
-          if (end.type === 'pointerup' && distance > rect.width*.32) this.back(distance/rect.width);
+          if (end.type === 'pointerup' && distance > rect.width*.32 && this.back(distance/rect.width)) return;
+          if (!distance || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.finishMotion();
+          const timing = {duration:220,easing,fill:'both'};
+          const slide = page.animate({transform:'none'},timing);
+          const cover = previous.animate({transform:`translateX(${-sign*25}%)`,opacity:this.coverOpacity(1)},timing);
+          this.settle([cover,slide],this.finishMotion);
         };
       };
+    }
+    settle(animations, finish) {
+      const slide = animations.at(-1);
+      this.finishMotion = slide.onfinish = () => {
+        slide.onfinish = null;
+        for (const animation of animations) animation.cancel();
+        finish();
+        this.finishMotion = null;
+      };
+    }
+    coverOpacity(depth) {
+      // Fold NavDisplay's dim scrim into the covered page over the black backdrop.
+      return (1-.1*depth) * (this.fullscreen ? 1-.5*depth : 1);
+    }
+    restore(state) {
+      const pages = [...this.children].filter(p => p.hasAttribute('data-page'));
+      const path = state?.mxPages?.map(name => pages.find(p => p.dataset.page === name));
+      const from = this.history.at(-1);
+      this.history = path?.[0] === pages[0] && path.every(Boolean) ? path : [pages[0]];
+      const progress = this.pendingBack || 0;
+      this.pendingBack = null;
+      if (from !== this.history.at(-1)) this.show(from,!!from && !this.history.includes(from),progress);
     }
     push(name, source) {
       const page = [...this.children].find(p => p.dataset.page === name);
       const from = this.history.at(-1);
-      if (!page || page === from) return;
+      if (!page || page === from || this.pendingBack != null) return;
       const index = this.history.indexOf(page);
+      if (this.browserHistory) {
+        if (index >= 0) return this.goBack(this.history.length-1-index,0);
+        history.pushState({mxPages:[...this.history.map(p => p.dataset.page),name]},'');
+      }
       if (index < 0) page.mxSource = source;
       else this.history.length = index;
       this.history.push(page);
       this.show(from,index >= 0);
     }
+    goBack(levels, progress) {
+      this.pendingBack = progress;
+      history.go(-levels);
+      return true;
+    }
     back(progress = 0) {
-      if (this.history.length < 2) return false;
+      if (this.history.length < 2 || this.pendingBack != null) return false;
+      if (this.browserHistory) return this.goBack(1,progress);
       this.show(this.history.pop(),true,progress);
       return true;
     }
@@ -300,8 +347,10 @@
         const rest = 1-progress;
         const side = {transform:`translateX(${rtl*100}%)`};
         const normal = {transform:'none',opacity:1};
+        const nav = this.fullscreen && !progress;
         const play = (page,frames) => page.animate(back ? frames.reverse() : frames,{
-          duration:Math.round(320*rest),easing:'cubic-bezier(.2,.8,.2,1)',fill:'both'
+          duration:nav ? 500 : Math.round(320*rest),
+          easing:nav && CSS.supports('animation-timing-function',navCurve) ? navCurve : easing,fill:'both'
         });
         const animations = [];
         if (motion === 'modal') side.transform = 'translateY(100%)';
@@ -310,25 +359,24 @@
           side.transform = `translate(${a.x-b.x+(a.width-b.width)/2}px,${a.y-b.y+(a.height-b.height)/2}px) scale(${a.width/b.width},${a.height/b.height})`;
           side.opacity = .35;
         } else {
-          const covered = {transform:`translateX(${-rtl*25*rest}%)`,opacity:progress ? 1 : .9};
+          const covered = {transform:`translateX(${-rtl*25*rest}%)`,opacity:this.coverOpacity(rest)};
           animations.push(play(under,[normal,covered]));
         }
         const start = progress ? {transform:`translateX(${rtl*100*progress}%)`} : normal;
-        const slide = play(top,[side,start]);
-        animations.push(slide);
-        this.finishMotion = slide.onfinish = () => {
-          slide.onfinish = null;
-          for (const animation of animations) animation.cancel();
+        animations.push(play(top,[side,start]));
+        this.settle(animations,() => {
           from.hidden = true;
           from.inert = false;
           top.style.zIndex = '';
-          this.finishMotion = null;
-        };
+        });
       }
       if (back && top.mxSource && current.contains(top.mxSource)) top.mxSource.focus({preventScroll:true});
+      else if (this.fullscreen && from) current.querySelector('.mx-top-bar [data-back]')?.focus({preventScroll:true});
       emit(this,'navigate',current.dataset.page);
     }
   });
+
+  window.addEventListener('popstate', e => document.querySelector('mx-stack[browser-history]')?.restore(e.state));
 
   // Navigation bars can drive pages without duplicating a router.
   document.addEventListener('change', ({target}) => {
@@ -377,6 +425,12 @@
       e.preventDefault();
       emit(box,'mx-search',e.target.value);
     }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
+    if (document.querySelector('dialog[open]') || (CSS.supports('selector(:popover-open)') && document.querySelector(':popover-open'))) return;
+    if (document.querySelector('mx-stack[fullscreen]')?.back()) e.preventDefault();
   });
 
   function suppressLongClick(event) {
@@ -434,6 +488,16 @@
       target.parentElement.querySelector('.mx-large')?.classList.toggle('mx-collapsed', target.scrollTop > 36);
     }
   }, true);
+  function fitWindow(win) {
+    if (!win.style.left || win.matches('.mx-maximized,.mx-minimized')) return;
+    const rect = win.getBoundingClientRect();
+    win.style.left = clamp(rect.left,innerWidth-rect.width)+'px';
+    win.style.top = clamp(rect.top,innerHeight-rect.height)+'px';
+  }
+  const windowSize = new ResizeObserver(entries => {
+    for (const {target} of entries) if (target.open) fitWindow(target);
+  });
+  window.addEventListener('resize', () => document.querySelectorAll('.mx-window[open]').forEach(fitWindow));
   document.addEventListener('click', ({target}) => {
     const button = target.closest('[data-window]');
     if (!button) return;
@@ -455,6 +519,7 @@
     const win = bar.closest('.mx-window');
     if (win.matches('.mx-maximized,.mx-minimized')) return;
     bar.setPointerCapture(e.pointerId);
+    windowSize.observe(win);
     const rect = win.getBoundingClientRect();
     bar.onpointermove = move => {
       win.style.margin = '0';

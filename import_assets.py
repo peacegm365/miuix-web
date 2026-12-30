@@ -31,9 +31,9 @@ def unpack(data):
     return base64.b64encode(out).decode()
 
 
-def write(name, data):
+def write(name, data, filename=None):
     entries = ',\n'.join(json.dumps(k) + ':' + json.dumps(v, separators=(',', ':')) for k, v in data.items())
-    (here / f'{name}.js').write_text('// Copyright 2026, compose-miuix-ui contributors\n'
+    (here / f'{filename or name}.js').write_text('// Copyright 2026, compose-miuix-ui contributors\n'
         '// SPDX-License-Identifier: Apache-2.0 · Web data adapted by import_assets.py\n'
         f'window.Miuix.{name} = {{\n{entries}\n}};\n')
 
@@ -53,6 +53,8 @@ for file in sorted((icons / 'icon/symbol').glob('*.kt')):
     symbols[name] = item
 assert len(symbols) == 920
 write('symbols', symbols)
+demo = set(re.findall(r'<mx-symbol name="([^"]+)"', (here / 'index.html').read_text()))
+write('symbols', {name: symbols[name] for name in sorted(demo)}, 'demo-symbols')
 print(Counter(v['category'] for v in symbols.values()))
 
 styles = {}

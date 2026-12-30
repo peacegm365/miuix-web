@@ -75,8 +75,7 @@
       instances.set(el, {filter, image, displacement});
       el.style.setProperty('--mx-refract', `url(#${filter.id})`);
       resize.observe(el);
-    }
-    if (refract) updateRefraction(el);
+    } else if (refract) updateRefraction(el);
   }
   function updateRefraction(el) {
     const instance = instances.get(el);

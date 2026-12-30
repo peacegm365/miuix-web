@@ -139,8 +139,9 @@
       this.value=this.getAttribute('value') || '#3482ff';
       this.space.onchange=()=>this.reset();
       this.addEventListener('input',e=>{
-        if (e.target===this.space) return;
-        this.coords=this.rows.map(r=>r.valueAsNumber);
+        const i=this.rows.indexOf(e.target);
+        if (i<0) return;
+        this.coords[i]=e.target.valueAsNumber;
         this.draw();
       });
     }

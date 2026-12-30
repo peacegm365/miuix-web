@@ -1,25 +1,53 @@
 const $ = selector => document.querySelector(selector);
 $('#version').textContent = Miuix.version;
-$('#filters').onchange = event => {
-  if (event.target.value === 'symbol' && !$('#symbolPage').value) showSymbols();
+function showCategory() {
+  const kind = $('#filters :checked').value;
   for (const section of document.querySelectorAll('[data-kind]')) {
-    section.hidden = section.dataset.kind !== event.target.value;
+    section.hidden = section.dataset.kind !== kind;
   }
-};
+  if (kind === 'common') initCommon();
+  if (kind === 'materials' && !$('#styles').childElementCount) {
+    options('#styles', Object.keys(Miuix.glassPresets.styles).map(s => [s,s]), $('#lens').dataset.glass);
+    options('#materials', [['auto','跟随主题'], ...Object.keys(Miuix.glassPresets.materials).map(s => [s,s])], 'auto');
+  }
+  if (kind === 'symbol' && !symbolNames) showSymbols();
+}
 
-$('#actionMode').onchange = e => {
-  $('#nav').inert = e.target.checked;
-  $('#bottomBars .mx-action-bar').inert = !e.target.checked;
+$('#options [data-settings]').onclick = () => {
+  const source = $('[data-mx-open=options][aria-expanded=true]');
+  $('#appPages').push('settings',source);
 };
+const actionMode = $('#actionMode');
+actionMode.onchange = () => {
+  $('#nav').inert = actionMode.checked;
+  $('#bottomBars .mx-action-bar').inert = !actionMode.checked;
+  const mode = $(`[name=barMode][value=${actionMode.checked ? 'actions' : 'navigation'}]`);
+  mode.checked = true;
+  $('#barValue').textContent = mode.labels[0].textContent;
+};
+$('#barModes').onchange = e => {
+  actionMode.checked = e.target.value === 'actions';
+  actionMode.onchange();
+};
+actionMode.onchange();
 
 $('#notify').onchange = e => $('#preview').disabled = !e.target.checked;
-const wheel = $('#intervalSheet mx-wheel');
-$('[data-mx-open=intervalSheet]').onclick = () => wheel.value = parseInt($('#intervalValue').textContent);
+function mountControls(template) {
+  if (template.isConnected) template.replaceWith(template.content);
+}
+const intervalControls = $('#intervalSheet template');
+const wheel = intervalControls.content.querySelector('mx-wheel');
+$('[data-mx-open=intervalSheet]').onclick = () => {
+  mountControls(intervalControls);
+  wheel.value = parseInt($('#intervalValue').textContent);
+};
 $('#intervalSheet form').onsubmit = e => {
   if (e.submitter.value === 'save') $('#intervalValue').textContent = `${wheel.value} 分钟`;
 };
-const clock = [...document.querySelectorAll('#timeSheet mx-wheel')];
+const timeControls = $('#timeSheet template');
+const clock = [...timeControls.content.querySelectorAll('mx-wheel')];
 $('[data-mx-open=timeSheet]').onclick = () => {
+  mountControls(timeControls);
   const parts = $('#timeValue').textContent.split(':');
   clock.forEach((wheel,i) => wheel.value = parts[i]);
 };
@@ -49,12 +77,19 @@ $('#feed').addEventListener('refresh', event => setTimeout(() => {
   event.detail.done();
   Miuix.snackbar('已刷新');
 },700));
-const picker = $('#colorPicker');
-const hue = $('#hue');
-const palette = $('mx-palette');
-palette.oninput = () => hue.value = picker.value = palette.value + picker.value.slice(7);
-picker.oninput = () => hue.value = palette.value = picker.value;
-hue.oninput = () => picker.value = palette.value = hue.value;
+function initCommon() {
+  const colors = $('#colorControls');
+  if (!colors) return;
+  mountControls(colors);
+  const picker = $('#colorPicker');
+  const hue = $('#hue');
+  const palette = $('mx-palette');
+  palette.oninput = () => hue.value = picker.value = palette.value + picker.value.slice(7);
+  picker.oninput = () => hue.value = palette.value = picker.value;
+  hue.oninput = () => picker.value = palette.value = hue.value;
+  query.oninput();
+  quick.oninput();
+}
 const searchPanel = $('#searchPanel');
 const query = $('#searchPanel input');
 $('#searchPanel .mx-icon-btn').onclick = () => searchPanel.close();
@@ -79,9 +114,7 @@ function showMatches(input, matches) {
 }
 const quick = $('#quickSearch input');
 query.oninput = () => showMatches(query,$('#matches'));
-query.oninput();
 quick.oninput = () => showMatches(quick,$('#quickResults'));
-quick.oninput();
 $('#quickSearch').addEventListener('mx-search', () => $('#quickResults button')?.click());
 
 function options(id, labels, current) {
@@ -94,8 +127,6 @@ function options(id, labels, current) {
     $(id).append(button);
   }
 }
-options('#styles', Object.keys(Miuix.glassPresets.styles).map(s => [s,s]), $('#lens').dataset.glass);
-options('#materials', [['auto','跟随主题'], ...Object.keys(Miuix.glassPresets.materials).map(s => [s,s])], 'auto');
 options('#categories', [['all','全部分类'],['Core','Core'],['Content','Content'],['Layout','Layout']], 'all');
 $('#glassStyle').onchange = e => $('#lens').dataset.glass = e.target.value;
 $('#glassMaterial').onchange = e => $('#lens').dataset.material = e.target.value === 'auto' ? '' : e.target.value;
@@ -134,10 +165,28 @@ fileDialog.querySelector('form').onsubmit = () => {
 };
 $('#copyLink').onclick = () => Miuix.snackbar('已选择：复制链接');
 
-const symbolNames = Object.keys(Miuix.symbols);
+let symbolNames, loadingSymbols;
 let page = 0;
 let selected = 'Search';
 function showSymbols() {
+  if (!symbolNames) {
+    if (loadingSymbols) return;
+    loadingSymbols = true;
+    $('#prev').disabled = $('#next').disabled = true;
+    $('#symbolPage').value = '正在加载图标…';
+    const script = document.createElement('script');
+    script.src = 'symbols.js';
+    script.onload = () => {
+      symbolNames = Object.keys(Miuix.symbols);
+      showSymbols();
+    };
+    script.onerror = () => {
+      loadingSymbols = false;
+      $('#symbolPage').value = '加载失败，请重新打开图标页';
+    };
+    document.head.append(script);
+    return;
+  }
   const query = $('#symbolSearch').value.trim().toLowerCase();
   const group = $('#symbolGroup').value;
   const names = symbolNames.filter(n => (!group || group==='all' || Miuix.symbols[n].category === group) && n.toLowerCase().includes(query));
@@ -170,3 +219,9 @@ $('#symbolSearch').oninput = $('#symbolGroup').onchange = () => { page=0; showSy
 $('#weight').oninput = showSymbols;
 $('#prev').onclick = () => { page--; showSymbols(); };
 $('#next').onclick = () => { page++; showSymbols(); };
+$('#filters').onchange = showCategory;
+showCategory();
+// Warm the common tab only after first paint and with idle time to spare.
+requestAnimationFrame(() => window.requestIdleCallback?.(idle => {
+  if (idle.timeRemaining() >= 8) initCommon();
+}));

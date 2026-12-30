@@ -13,7 +13,7 @@
 
 ## 演示
 
-下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质和图标四个分类。「通用」展示通知设置、亮度调节、排序、进度、搜索、导航刷新和颜色选择。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
+下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质和图标四个分类。「通用」展示通知设置、亮度调节、排序、进度、搜索、导航刷新和颜色选择。「控件 → 更多设置」或「更多选项 → 设置」打开全屏二级页面，继续点「底部栏」可进入下一级。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
 
 ## 模块
 
@@ -24,7 +24,7 @@
 | `symbols.js`、`miuix-symbol.js` | 可选的可变字重图标与 `<mx-symbol>` |
 | `miuix-controls.js` | 开关拖动、区间滑块、滚轮、卡片长按、行内搜索、滚动条、下拉刷新、页面栈、浮窗与底部面板手势 |
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
-| `demo.css`、`demo.js` | 仅供展示页使用，接入控件库时无需引入 |
+| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏只载入页面使用的图标，打开「图标」时再载入完整的 `symbols.js` |
 
 ### OS4 控件移植情况
 
@@ -91,7 +91,7 @@
 | SearchBar / InputField | `.mx-search-bar` 下放 `.mx-search` 输入区和初始隐藏的 `.mx-results`；焦点进入展开，离开或 Esc 收起。监听 `expandedchange` 和 `mx-search`，`event.detail` 分别为展开状态和回车时的查询文字。结果由应用提供。 |
 | VerticalScrollBar / HorizontalScrollBar | `<mx-scrollbar>` 内放一个滚动容器，纵向给外层设置 `max-height`，横向给外层加 `horizontal` 并让内容超宽。滑块随滚动更新，支持拖动和空闲淡出。直接用 `.mx-scroll` 则保留浏览器滚动条。 |
 | PullToRefresh | 除 `refresh` 外可监听 `pullprogress` 获取 0 到 1 的进度。调用 `done()` 后短暂显示完成状态。 |
-| Scaffold / NavDisplay | `.mx-scaffold` 的三个子项分别放标题、正文、底部导航。`mx-stack` 或页面的 `data-transition` 可选 `modal`、`expand`、`none`；默认横向滑入并带下层视差。`expand` 从 `data-go` 按钮的矩形展开。导航、侧栏和标签单选项可用 `aria-controls` 指向页面 `id`；`data-go` 仍使用 `data-page` 值。可调用 `push(name)` / `back()`，监听 `navigate` 获取当前页名。栈只管理组件内页面，不修改浏览器历史。 |
+| Scaffold / NavDisplay | `.mx-scaffold` 的三个子项分别放标题、正文、底部导航。`mx-stack` 或页面的 `data-transition` 可选 `modal`、`expand`、`none`；默认横向滑入并带下层视差。`expand` 从 `data-go` 按钮的矩形展开。导航、侧栏和标签单选项可用 `aria-controls` 指向页面 `id`；`data-go` 仍使用 `data-page` 值。可调用 `push(name)` / `back()`，监听 `navigate` 获取当前页名。栈默认只管理组件内页面，`browser-history` 可选接入浏览器历史。 |
 | MiuixWindow / CaptionBar | `dialog.mx-window` 配 `.mx-caption` 和 `[data-window=minimize]`、`maximize`、`close`。用 `[data-mx-open]` 打开非模态浮窗。拖动标题栏移动，拖动角落缩放；操作只影响网页内的浮窗。 |
 | 独立颜色通道 | 加载 `miuix-color.js`。例如 `<mx-color space="HSV" channel="H" value="#005ebb"></mx-color>`。HSV、OkHsv 支持 H/S/V，OkLab 支持 L/a/b，OkLch 支持 L/C/H，透明度统一为 `alpha`。可用 `no-preview` 隐藏预览及空间切换，`no-alpha` 隐藏透明度。 |
 
@@ -142,6 +142,30 @@
 ```
 
 滑块由 `input` 事件更新。脚本直接修改数值后调用 `Miuix.updateSlider(input)`。
+
+### 设置入口与全屏二级页面
+
+加载 `miuix-controls.js`，把首页和目标页放在同一个 `<mx-stack fullscreen>` 下。`data-go` 对应目标页的 `data-page`，`data-back` 返回上一层。每页独立滚动，返回时保留原页面的滚动位置和表单状态。给页面加 `.mx-scroll` 可让折叠标题栏跟随该页滚动。
+
+```html
+<mx-stack fullscreen browser-history>
+  <div class="mx-scroll" data-page="home">
+    <button type="button" class="mx-row mx-arrow" data-go="settings">
+      <span class="mx-grow">更多设置</span>
+    </button>
+  </div>
+  <div class="mx-scroll" data-page="settings" hidden>
+    <header class="mx-top-bar">
+      <button type="button" class="mx-icon-btn" data-back aria-label="返回"><mx-symbol name="ChevronBackward"></mx-symbol></button>
+      <div class="mx-compact-title" aria-hidden="true">设置</div>
+    </header>
+    <h1 class="mx-large-title">设置</h1>
+    <label class="mx-row"><span class="mx-grow">允许通知</span><input type="checkbox" class="mx-switch"></label>
+  </div>
+</mx-stack>
+```
+
+默认从侧边滑入，支持从起始边缘滑动返回和 Esc。`browser-history` 让浏览器后退、前进与页面栈同步，不改变 URL，返回操作在 `popstate` 时生效。只在一个主栈上启用；已有路由器或只需卡片内导航时省略。WebView 的系统返回键需宿主将返回操作交给浏览器历史。
 
 ### 多行输入与反馈
 

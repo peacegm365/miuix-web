@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="miuix.css">
   <link rel="stylesheet" href="demo.css">
   <script defer src="miuix.js"></script>
-  <script defer src="symbols.js"></script>
+  <script defer src="demo-symbols.js"></script>
   <script defer src="miuix-symbol.js"></script>
   <script defer src="glassPresets.js"></script>
   <script defer src="miuix-glass.js"></script>
@@ -16,6 +16,8 @@
   <script defer src="demo.js"></script>
 </head>
 <body class="miuix" data-mode="auto">
+<mx-stack id="appPages" fullscreen browser-history>
+<div data-page="gallery" class="mx-scroll">
 <main>
   <header class="mx-top-bar">
     <div class="mx-compact-title" aria-hidden="true">Miuix <span>Web</span></div>
@@ -55,6 +57,8 @@
         <button class="mx-row" data-mx-open="sort" aria-haspopup="menu"><mx-symbol name="Sort1"></mx-symbol><span class="mx-grow">排序方式</span><span class="mx-value">按名称</span></button>
         <hr class="mx-divider">
         <button class="mx-row" data-mx-open="appearance" aria-haspopup="menu"><mx-symbol name="DisplayBrightness"></mx-symbol><span class="mx-grow">外观模式</span><span class="mx-value">跟随系统</span></button>
+        <hr class="mx-divider">
+        <button class="mx-row mx-arrow" data-go="settings"><mx-symbol name="Settings"></mx-symbol><span class="mx-grow">更多设置<span class="mx-summary">进入二级页面</span></span></button>
       </div>
     </section>
     <section data-kind="controls">
@@ -239,13 +243,15 @@
     </section>
     <section data-kind="common" class="wide" hidden>
       <h2>颜色选择 <small>ColorPalette · ColorPicker</small></h2>
-      <div class="mx-card mx-glass mx-pad stack">
-        <mx-palette role="radiogroup" aria-label="调色板" value="#005ebb"></mx-palette>
-        <mx-color id="colorPicker" value="#005ebb"></mx-color>
-        <hr class="mx-divider">
-        <div class="mx-summary">独立色相滑块 · HSV</div>
-        <mx-color channel="H" space="HSV" id="hue" value="#005ebb"></mx-color>
-      </div>
+      <template id="colorControls">
+        <div class="mx-card mx-glass mx-pad stack">
+          <mx-palette role="radiogroup" aria-label="调色板" value="#005ebb"></mx-palette>
+          <mx-color id="colorPicker" value="#005ebb"></mx-color>
+          <hr class="mx-divider">
+          <div class="mx-summary">独立色相滑块 · HSV</div>
+          <mx-color channel="H" space="HSV" id="hue" value="#005ebb"></mx-color>
+        </div>
+      </template>
     </section>
     <section data-kind="materials" class="wide" hidden>
       <h2>玻璃预设 <small>35 种样式 · 8 种材质</small></h2>
@@ -278,10 +284,47 @@
   </div>
 
 </main>
+</div>
+<div data-page="settings" class="mx-scroll" hidden>
+  <article class="settings-page">
+    <header class="mx-top-bar">
+      <button class="mx-icon-btn" data-back aria-label="返回展示页"><mx-symbol name="ChevronBackward"></mx-symbol></button>
+      <div class="mx-compact-title" aria-hidden="true">设置</div>
+    </header>
+    <h1 class="mx-large-title">设置</h1>
+    <div class="mx-card">
+      <button class="mx-row" data-mx-open="appearance" aria-haspopup="menu"><mx-symbol name="DisplayBrightness"></mx-symbol><span class="mx-grow">外观模式</span><span class="mx-value">跟随系统</span></button>
+      <hr class="mx-divider">
+      <button class="mx-row mx-arrow" data-go="bar"><mx-symbol name="Desktop"></mx-symbol><span class="mx-grow">底部栏</span><span class="mx-value" id="barValue">悬浮导航</span></button>
+    </div>
+    <h2 class="mx-subtitle">文件显示</h2>
+    <div class="mx-card">
+      <button class="mx-row" data-mx-open="view" aria-haspopup="menu"><mx-symbol name="GridView"></mx-symbol><span class="mx-grow">视图</span><span class="mx-value">列表</span></button>
+      <hr class="mx-divider">
+      <button class="mx-row" data-mx-open="sortOptions" aria-haspopup="menu"><mx-symbol name="Sort1"></mx-symbol><span class="mx-grow">排序方式</span><span class="mx-value">更新时间</span></button>
+    </div>
+  </article>
+</div>
+<div data-page="bar" class="mx-scroll" hidden>
+  <article class="settings-page">
+    <header class="mx-top-bar">
+      <button class="mx-icon-btn" data-back aria-label="返回设置"><mx-symbol name="ChevronBackward"></mx-symbol></button>
+      <div class="mx-compact-title" aria-hidden="true">底部栏</div>
+    </header>
+    <h1 class="mx-large-title">底部栏</h1>
+    <div class="mx-card" id="barModes" role="radiogroup" aria-label="底部栏样式">
+      <label class="mx-row"><span class="mx-grow">悬浮导航</span><input class="mx-radio" type="radio" name="barMode" value="navigation" checked></label>
+      <hr class="mx-divider">
+      <label class="mx-row"><span class="mx-grow">操作栏</span><input class="mx-radio" type="radio" name="barMode" value="actions"></label>
+    </div>
+    <p class="mx-summary mx-pad">选择后，展示页的底部栏示例会同步切换。</p>
+  </article>
+</div>
+</mx-stack>
 <div class="mx-menu" id="options" role="menu" aria-label="更多选项">
   <button role="menuitem" data-mx-open="view" aria-haspopup="menu"><mx-symbol name="Image"></mx-symbol><span class="mx-grow">视图<span class="mx-summary">列表</span></span></button>
   <button role="menuitem" data-mx-open="sortOptions" aria-haspopup="menu"><mx-symbol name="Edit"></mx-symbol><span class="mx-grow">排序方式<span class="mx-summary">更新时间</span></span></button>
-  <button role="menuitem"><mx-symbol name="Settings"></mx-symbol>设置</button>
+  <button role="menuitem" data-settings><mx-symbol name="Settings"></mx-symbol>设置</button>
 </div>
 <div class="mx-menu" id="sortOptions" role="menu" aria-label="排序方式">
   <button role="menuitemradio" aria-checked="true">更新时间</button>
@@ -336,7 +379,7 @@
 <dialog id="intervalSheet" class="mx-sheet mx-glass" aria-labelledby="intervalTitle">
   <form method="dialog">
     <h2 id="intervalTitle">提醒间隔（分钟）</h2>
-    <mx-wheel min="1" max="60" value="10" wrap aria-label="分钟"></mx-wheel>
+    <template><mx-wheel min="1" max="60" value="10" wrap aria-label="分钟"></mx-wheel></template>
     <div class="mx-actions"><button class="mx-dialog-btn" value="cancel">取消</button><button class="mx-dialog-btn mx-primary" value="save">确定</button></div>
   </form>
 </dialog>
@@ -347,7 +390,9 @@
 <dialog class="mx-sheet mx-glass" id="timeSheet" aria-labelledby="timeTitle">
   <form method="dialog">
     <h2 id="timeTitle">提醒时间</h2>
-    <div class="mx-actions"><mx-wheel min="0" max="23" digits="2" rows="3" wrap aria-label="小时"></mx-wheel>：<mx-wheel min="0" max="59" digits="2" rows="3" wrap aria-label="分钟"></mx-wheel></div>
+    <template>
+      <div class="mx-actions"><mx-wheel min="0" max="23" digits="2" rows="3" wrap aria-label="小时"></mx-wheel>：<mx-wheel min="0" max="59" digits="2" rows="3" wrap aria-label="分钟"></mx-wheel></div>
+    </template>
     <div class="mx-actions"><button class="mx-dialog-btn" value="cancel">取消</button><button class="mx-dialog-btn mx-primary" value="save">确定</button></div>
   </form>
 </dialog>
