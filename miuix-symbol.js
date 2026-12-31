@@ -2,8 +2,9 @@
 // Web port of VariableSymbol.kt and SymbolOutline.kt. Coordinates are decoded on demand.
 (() => {
   const cache = new WeakMap();
-  function decode(symbol) {
-    if (cache.has(symbol)) return cache.get(symbol);
+  function decode(symbol, variable) {
+    const cached = cache.get(symbol);
+    if (cached && (!variable || cached.variable)) return cached;
     const raw = atob(symbol.outline);
     let pos = 0;
     function uint() {
@@ -27,13 +28,18 @@
     const points = Array.from({length: count}, (_, i) => ({
       x: x += signed(), y: y += signed(), on: !!(raw.charCodeAt(flags + (i >> 3)) & (1 << (i & 7)))
     }));
-    for (const key of ['min', 'max']) {
-      for (const point of points) point[key] = [signed(), signed()];
+    // Validate both variation streams, but don't allocate delta arrays at the default weight.
+    if (variable) {
+      for (const key of ['min', 'max']) {
+        for (const point of points) point[key] = [signed(), signed()];
+      }
+    } else {
+      for (let i = 0; i < 4*count; i++) uint();
     }
     if (pos !== raw.length || lengths.reduce((a,b) => a+b, 0) !== count) throw Error('Invalid Miuix outline');
     let start = 0;
     const paths = lengths.map(length => points.slice(start, start += length));
-    const outline = {paths};
+    const outline = {paths, variable};
     cache.set(symbol, outline);
     return outline;
   }
@@ -43,7 +49,9 @@
     const path = [];
     for (const contour of paths) {
       if (contour.length < 2) continue;
-      const points = contour.map(p => [p.x + p[key][0]*factor, 1040 - p.y - p[key][1]*factor, p.on]);
+      const points = factor
+        ? contour.map(p => [p.x + p[key][0]*factor, 1040 - p.y - p[key][1]*factor, p.on])
+        : contour.map(p => [p.x, 1040 - p.y, p.on]);
       const last = points.at(-1);
       const start = points[0][2] ? points.shift() : last[2] ? points.pop() : mid(last, points[0]);
       path.push('M', start[0], start[1]);
@@ -65,7 +73,7 @@
     if (!Object.hasOwn(Miuix.symbols, name)) throw RangeError(`Unknown symbol: ${name}`);
     const item = Miuix.symbols[name];
     weight = Math.min(700, Math.max(150, Number(weight) || 330));
-    const outline = decode(item);
+    const outline = decode(item, weight !== 330);
     // Keep one weight per outline, never a shared mutable SVG node.
     if (outline.weight !== weight) {
       const light = weight < 330;

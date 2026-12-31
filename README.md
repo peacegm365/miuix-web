@@ -5,7 +5,14 @@
 
 基于 [Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc07` 的非官方 OS4 玻璃与通用控件移植版。使用原生 HTML、CSS 和 JavaScript，不依赖 Compose 或前端框架。
 
-> 当前处于候选版本阶段，并非稳定版。版本号独立于上游，当前版本见展示页标题下方或 `Miuix.version`。
+> **1.0.0rc5 · 候选版**，版本独立于上游。下载：[GitHub Releases](https://github.com/peacegm365/miuix-web/releases/tag/v1.0.0rc5) · [GitLab Releases](https://gitlab.com/FengGuan/miuix-web/-/releases/v1.0.0rc5)。运行时用 `Miuix.version` 核对版本。
+
+## 本版更新
+
+- 修复下拉菜单展开时文字错位、按钮收起时跳动和快速开合时动画重置。长列表在面板内滚动，二级菜单从对应行展开。
+- 对照上游调整开关弹簧、复选框、单选按钮、角标及禁用色。开关切换中再次拖动会接续当前滑块位置。
+- 首屏下拉菜单自动在空闲时预热，演示页按需加载玻璃、颜色和图标资源。
+- 新增控件库 ZIP、独立演示 ZIP 和离线 npm 包。升级已有页面请看[离线更新](#离线更新)。使用 AI 辅助开发时，可从源码复制整个 [miuix-web Skill](.claude/skills/miuix-web/SKILL.md) 所在目录，保留 `references/`。
 
 ## 支持平台
 
@@ -24,7 +31,7 @@
 | `symbols.js`、`miuix-symbol.js` | 可选的可变字重图标与 `<mx-symbol>` |
 | `miuix-controls.js` | 开关拖动、区间滑块、滚轮、卡片长按、行内搜索、滚动条、下拉刷新、页面栈、浮窗与底部面板手势 |
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
-| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏只载入页面使用的图标，打开「图标」时再载入完整的 `symbols.js` |
+| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏使用默认玻璃样式和精简图标集；首次进入「通用」「材质」或「OS4」时加载玻璃模块，其中「通用」和「OS4」还会加载颜色模块。打开「图标」时才加载完整的 `symbols.js` |
 
 ### OS4 控件对应表
 
@@ -99,7 +106,7 @@
 
 ## 快速开始
 
-将需要的文件复制到页面目录，按以下顺序引入。图标、交互扩展和颜色脚本可按需省略。
+将控件库 ZIP 中的 `miuix/` 目录解压到页面旁边。业务代码和自定义样式放在目录外，按以下顺序引入需要的模块。只使用基础控件时保留 `miuix.css` 和 `miuix.js` 即可。
 
 ```html
 <!doctype html>
@@ -107,20 +114,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="stylesheet" href="miuix.css">
-  <script defer src="miuix.js"></script>
-  <script defer src="glassPresets.js"></script>
-  <script defer src="miuix-glass.js"></script>
-  <script defer src="symbols.js"></script>
-  <script defer src="miuix-symbol.js"></script>
-  <script defer src="miuix-controls.js"></script>
-  <script defer src="miuix-color.js"></script>
+  <link rel="stylesheet" href="miuix/miuix.css">
+  <script defer src="miuix/miuix.js"></script>
+  <script defer src="miuix/glassPresets.js"></script>
+  <script defer src="miuix/miuix-glass.js"></script>
+  <script defer src="miuix/symbols.js"></script>
+  <script defer src="miuix/miuix-symbol.js"></script>
+  <script defer src="miuix/miuix-controls.js"></script>
+  <script defer src="miuix/miuix-color.js"></script>
 </head>
 <body class="miuix" data-mode="auto">
   <button class="mx-btn mx-glass" type="button">确定</button>
 </body>
 </html>
 ```
+
+## 离线更新
+
+使用 `miuix-web-<版本>.zip`，不要用演示包覆盖自己的项目。
+
+- **已使用 `miuix/` 目录**：备份旧目录，整目录换成新版，重新加载页面。兼容更新不需要修改页面或业务代码。
+- **旧项目把库文件和 HTML 放在一起**：将压缩包 `miuix/` 内已使用的库文件按原路径同名替换即可，不改引入路径。也可一次性将这些文件移入 `miuix/`，按上面的示例修改路径，之后只换目录。不要同时加载两份库。
+- **曾直接修改过库文件**：先备份并将定制逻辑移到自己的 CSS / JS，避免被覆盖。各模块应来自同一版本，不要混用新旧文件。可在控制台查看 `Miuix.version`；如果仍显示旧版，检查页面实际加载的路径和 WebView 缓存。
+
+已有的 `data-mx-open` 下拉菜单无需修改 HTML。页面加载后，库会在空闲时预备首屏按钮和文字下拉；保留 `data-mx-preload` 的区域也会预备屏幕外已有布局的菜单。弹窗仍以实际点击时的位置和内容为准。
+
+修复和新增功能应保留现有类名、属性、事件和 `Miuix` 接口；候选版本也尽量兼容。如需不兼容调整，应在发行说明中列出受影响用法和迁移步骤。
+
+### npm 项目离线安装与更新
+
+使用构建工具的项目可以像官方 Gradle 依赖一样锁定控件库版本。下载对应的 `.tgz` 放入项目的 `vendor/`，运行以下命令（本地包，不依赖公共 npm 仓库）：
+
+```sh
+npm install --offline ./vendor/miuix-web-1.0.0-rc.5.tgz
+```
+
+在浏览器应用入口按需引入，使用上面的 HTML 标记，不再重复加载 `<link>` 和 `<script>`：
+
+```js
+import 'miuix-web/miuix.css';
+import 'miuix-web';
+import 'miuix-web/miuix-controls.js';
+```
+
+升级时换成新版文件名重新安装并构建，保留 `vendor/` 中被引用的包和项目锁文件。Web 版本 `1.0.0rc5` 在 npm 中表示为 `1.0.0-rc.5`，两者是同一套代码。纯 HTML / WebView 项目仍可直接使用 ZIP。
+
+### 从源码打包
+
+在仓库根目录运行 `python3 package_web.py`，仅需 Python 标准库。文件名使用 `miuix.js` 中的 `Miuix.version`，无需另配版本号。
+
+- `dist/miuix-web-<版本>.zip`：只有 `miuix/` 下的运行库和许可证，供安装及更新。
+- `dist/miuix-web-<SemVer>.tgz`：同一套运行库和许可证，包含 npm 包描述，适用于前端构建项目。
+- `dist/miuix-web-demo-<版本>.zip`：同一套 `miuix/` 加上展示页，解压后直接打开 `index.html`。源码目录本身仍可直接运行，不需要打包。
 
 ## 使用方法
 
@@ -180,7 +225,7 @@
 
 ### 多行输入与反馈
 
-`.mx-field.mx-glass` 支持 `input` 和 `textarea`，浮动标签紧跟输入元素，可选前置图标和尾部清除按钮。清除后触发 `input` 并恢复焦点。富提示框通过原生 Popover API 打开，优先出现在按钮下方，空间不足时翻转；点击外部或按 Esc 收起。
+`.mx-field.mx-glass` 支持 `input` 和 `textarea`，浮动标签紧跟输入元素，可选前置图标和尾部清除按钮。聚焦时显示描边；输入内容后标签上移缩小，失焦保留，清空时回落。使用 `placeholder=" "` 让浏览器识别空值。清除后触发 `input` 并恢复焦点。富提示框通过原生 Popover API 打开，优先出现在按钮下方，空间不足时翻转；点击外部或按 Esc 收起。
 
 ```html
 <div class="mx-field mx-glass">
@@ -288,6 +333,8 @@ Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
   <span class="mx-grow">排序方式</span><span class="mx-value">按名称</span>
 </button>
 ```
+
+设置行按 `.mx-value` 所在位置自动选择展开方向，`data-mx-align` 用于按钮菜单。收起途中再次点击同一触发器，位置未变时会接续动画。自定义菜单项样式用 `.mx-menu button`，不要依赖 `.mx-menu > button` 或直接操作面板的 `scrollTop`：一级菜单打开时，库会将列表放入独立的滚动容器。
 
 菜单支持方向键、Home、End、Tab 和 Esc；`--mx-menu-min`、`--mx-menu-max`、`--mx-menu-height` 分别控制最小宽度、最大宽度和高度上限。支持 Popover API 时，原生模态对话框内的菜单显示在对话框之上。菜单和模态框触发器、侧栏都可监听 `expandedchange`，`event.detail` 为布尔值。
 

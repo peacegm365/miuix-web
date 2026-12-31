@@ -3,8 +3,9 @@
   const system = matchMedia('(prefers-color-scheme: dark)');
 
   function setTheme(mode, root = document.querySelector('.miuix')) {
-    root.dataset.mode = mode;
-    root.dataset.theme = mode === 'auto' ? (system.matches ? 'dark' : 'light') : mode;
+    const theme = mode === 'auto' ? (system.matches ? 'dark' : 'light') : mode;
+    if (root.dataset.mode !== mode) root.dataset.mode = mode;
+    if (root.dataset.theme !== theme) root.dataset.theme = theme;
   }
 
   system.addEventListener('change', () => {
@@ -38,7 +39,6 @@
       return `calc(${fraction*100}% + ${14-28*fraction}px)`;
     };
     const fill = group ? (input === low ? '--mx-start' : '--mx-end') : '--mx-fill';
-    track.style.setProperty(fill,position(input.valueAsNumber));
     if (points) {
       const vertical = track.matches('.mx-vertical');
       const reverse = getComputedStyle(track).direction === 'rtl';
@@ -49,6 +49,7 @@
       });
       track.style.setProperty('--mx-points',dots.join(',') || 'none');
     }
+    track.style.setProperty(fill,position(input.valueAsNumber));
     if (input.id) {
       document.querySelectorAll(`output[for="${CSS.escape(input.id)}"]`).forEach(out => {
         out.value = input.value + (out.dataset.unit || '');
@@ -60,6 +61,9 @@
     if (container.matches?.('.miuix[data-mode]')) setTheme(container.dataset.mode,container);
     container.querySelectorAll('.miuix[data-mode]').forEach(root => setTheme(root.dataset.mode,root));
     container.querySelectorAll('.mx-slider').forEach(updateSlider);
+    // :placeholder-shown tracks native edits, form resets and programmatic values.
+    container.querySelectorAll(':is(.mx-field,.mx-search) > :is(input,textarea):not([placeholder]):has(~ :is(span,.mx-clear))')
+      .forEach(input => input.placeholder = ' ');
     container.querySelectorAll('.mx-tabs:not(.mx-scroll), .mx-nav, .mx-rail').forEach(initTrack);
     container.querySelectorAll('.mx-top-bar').forEach(initTopBar);
     container.querySelectorAll('.mx-tabs.mx-scroll.mx-contour,.mx-crumbs').forEach(initStrip);
@@ -266,23 +270,33 @@
     const left = {}, right = {};
     let frame, lastTime, trackWidth, drag;
 
-    function paint() {
+    function paint(moving = false) {
       // Only constrain the rendered edges: the free edge can still squeeze and rebound.
       const inset = Math.min(3,trackWidth/2);
       const end = trackWidth-inset;
       const x = Math.max(inset,Math.min(end,left.position));
       const width = Math.max(0,Math.min(end,right.position)-x);
-      chip.style.translate = x+'px';
-      chip.style.width = width+'px';
+      // Clip a fixed layer so the moving edges do not trigger layout on each frame.
+      const style = chip.style;
+      if (moving) {
+        style.width = '100%';
+        style.translate = '';
+        style.clipPath = `inset(0 ${trackWidth-x-width}px 0 ${x}px round 999px)`;
+        style.transformOrigin = (x+width/2)+'px center';
+      } else {
+        style.clipPath = style.transformOrigin = '';
+        style.width = width+'px';
+        style.translate = x+'px';
+      }
     }
     function tick(now) {
       const dt = Math.max(0,now-lastTime)/1000;
       lastTime = now;
       advanceEdge(left,dt);
       advanceEdge(right,dt);
-      paint();
-      frame = left.velocity || right.velocity || left.position !== left.target || right.position !== right.target
-        ? requestAnimationFrame(tick) : null;
+      const moving = left.position !== left.target || right.position !== right.target || left.velocity || right.velocity;
+      paint(moving);
+      frame = moving ? requestAnimationFrame(tick) : null;
     }
     function move(x, end, mode, movingRight = x > left.position) {
       if (mode && x === left.target && end === right.target) return;
@@ -314,11 +328,19 @@
     }
     function align(mode) {
       const selected = track.querySelector('input:checked')?.closest('label');
-      chip.hidden = !selected?.offsetHeight;
-      if (chip.hidden) return;
+      const height = selected?.offsetHeight;
+      if (!height) {
+        chip.hidden = true;
+        return;
+      }
+      if (chip.hidden) chip.hidden = false;
       if (rail) {
-        chip.style.top = selected.offsetTop+'px';
-        chip.style.height = selected.offsetHeight+'px';
+        const top = selected.offsetTop+'px';
+        if (mode && !reduced.matches && chip.style.top !== top) {
+          chip.animate([{top:getComputedStyle(chip).top},{top}],{id:'mx-rail-y',duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});
+        }
+        chip.style.top = top;
+        chip.style.height = height+'px';
       }
       const rect = track.getBoundingClientRect();
       if (!rect.width) return;
@@ -327,8 +349,16 @@
       const {x,end} = bounds(selected,rect.left,rect.width/trackWidth);
       move(x,end,mode);
     }
-    new ResizeObserver(() => align()).observe(track);
+    let motion = [];
+    function finishMorph() {
+      for (const animation of motion) animation.cancel();
+      motion = [];
+      track.classList.remove('mx-morphing');
+    }
+    new ResizeObserver(() => { if (!motion.length) align(); }).observe(track);
+    track.closest('form')?.addEventListener('reset', () => requestAnimationFrame(() => align()));
     track.addEventListener('change', e => {
+      if (motion.length) finishMorph();
       align(chip.hidden ? null : 'settle');
       if (rail && track.scrollHeight > track.clientHeight) e.target.closest('label')?.scrollIntoView({block:'nearest'});
     });
@@ -337,23 +367,71 @@
       if (toggle?.getAttribute('aria-expanded') === 'true') track.classList.add('mx-expanded');
       toggle?.setAttribute('aria-expanded',track.classList.contains('mx-expanded'));
       toggle?.addEventListener('click', () => {
-        const labels = [...track.querySelectorAll(':scope > label')];
-        const before = labels.map(label => label.getBoundingClientRect());
+        const rows = [...track.querySelectorAll(':scope > label')];
+        const group = track.querySelector(':scope > [role=group]');
+        const parts = [toggle,...rows,chip];
+        if (group) parts.push(group);
+        // Read actual positions, including a partially completed flight on a rapid reversal.
+        function snapshot() {
+          const box = track.getBoundingClientRect();
+          // Grid reports auto margins as zero; measure the actual inset from the content edge.
+          const parent = track.parentElement;
+          const bounds = parent.getBoundingClientRect();
+          const style = getComputedStyle(parent);
+          const start = track.matches(':dir(rtl)') ? bounds.right-box.right : box.left-bounds.left;
+          const margin = start-parseFloat(style.paddingInlineStart)-parseFloat(style.borderInlineStartWidth);
+          const slots = parts.map(el => {
+            if (!el.offsetHeight) return null;
+            const rect = el.getBoundingClientRect();
+            return {translate:`${rect.left-box.left}px ${rect.top-box.top}px`, width:rect.width+'px',
+              height:rect.height+'px',paddingInlineStart:getComputedStyle(el).paddingInlineStart,opacity:getComputedStyle(el).opacity};
+          });
+          return {width:box.width+'px',height:box.height+'px',marginInlineStart:margin+'px',slots};
+        }
+        if (frame != null) paint(); // Snapshot the visible capsule, not its clipping layer.
+        const before = !reduced.matches && track.offsetWidth && snapshot();
+        finishMorph();
+        for (const a of chip.getAnimations()) if (a.id === 'mx-rail-y') a.cancel();
         const expanded = track.classList.toggle('mx-expanded');
         toggle.setAttribute('aria-expanded',expanded);
         track.scrollTop = 0;
         align();
-        if (!reduced.matches) labels.forEach((label,i) => {
-          const rect = label.getBoundingClientRect();
-          const transform = `translate(${before[i].x-rect.x}px,${before[i].y-rect.y}px)`;
-          label.animate([{transform},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.8,.2,1)'});
-        });
+        if (before) {
+          const after = snapshot();
+          const morph = 'cubic-bezier(.4,0,.2,1)';
+          // GlassNavigationRail.kt: the panel rebounds slightly, later rows settle more slowly.
+          const rowEase = 'cubic-bezier(.18,.74,.26,1)';
+          const duration = expanded ? 350 : 420;
+          const play = (el,from,to,ms,easing) => motion.push(el.animate([from,to],{duration:ms,easing,fill:'both'}));
+          track.classList.add('mx-morphing');
+          if (chip.hidden && before.slots[parts.indexOf(chip)]) chip.hidden = false;
+          play(track,{width:before.width,marginInlineStart:before.marginInlineStart},
+            {width:after.width,marginInlineStart:after.marginInlineStart},300,morph);
+          play(track,{height:before.height},{height:after.height},expanded ? 520 : duration,
+            expanded ? 'cubic-bezier(.22,.82,.32,1.08)' : rowEase);
+          const selected = track.querySelector('input:checked')?.closest('label');
+          const selectedIndex = group?.contains(selected) ? rows.length+1 : rows.indexOf(selected);
+          const hidden = slots => ({...slots[rows.length],opacity:0});
+          parts.forEach((el,i) => {
+            const from = before.slots[i], to = after.slots[i];
+            if (!from && !to) return;
+            const index = Math.max(0,el === chip ? selectedIndex : i-1);
+            // Secondary destinations emerge from the last collapsed tab, not the page origin.
+            play(el,from || hidden(before.slots),to || hidden(after.slots),duration*(1+.03*index),rowEase);
+          });
+          const current = motion;
+          Promise.allSettled(current.map(a => a.finished)).then(() => {
+            if (motion !== current) return;
+            finishMorph();
+            align();
+          });
+        }
         track.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:expanded}));
       });
     }
     track.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0) return;
-      if (track.closest('[inert],[hidden]') || (rail && (track.matches('.mx-expanded') || e.target.closest('button')))) return;
+      if (motion.length || track.closest('[inert],[hidden]') || (rail && (track.matches('.mx-expanded') || e.target.closest('button')))) return;
       if (!trackWidth) align();
       // Freeze hit regions for this gesture, independent of the stretched capsule.
       const rect = track.getBoundingClientRect();
@@ -420,12 +498,11 @@
   const stack = [];
   const closingMenus = new WeakMap();
   // GlassTransformPopup moves a visual copy, leaving the real control in layout.
-  function copyContent(anchor, layer, rect, style) {
+  function copyContent(anchor, style) {
     const copy = document.createElement('span');
     copy.className = 'mx-popup-copy';
     copy.inert = true;
     Object.assign(copy.style, {
-      left: rect.left+'px', top: rect.top+'px', width: rect.width+'px', height: rect.height+'px',
       font: style.font, color: style.color, gap: style.gap, flexDirection: style.flexDirection
     });
     // Fade in only the button surface behind the moving glyphs, never a second set of glyphs.
@@ -441,7 +518,6 @@
       copy.append(child);
     }
     copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-    layer.append(copy);
     return copy;
   }
 
@@ -450,10 +526,13 @@
     // Sample the in-flight geometry and material before replacing its timeline.
     const previous = entry.motion?.[0];
     const initial = previous && entry.sample(previous.currentTime || 0);
-    // A tap dismissed before the first paint has nothing to animate back.
-    const unseen = !opening && !previous.currentTime && !initial.size.position;
+    // At the dropdown reveal threshold the visible opacity differs from the fade ramp.
+    if (value && initial && initial.alpha < 1) initial.alpha = Number(getComputedStyle(menu).opacity);
+    const unseen = !opening && (value ? initial.alpha < 1/256 : !previous.currentTime && !initial.size.position);
     const target = opening ? 1 : 0;
-    const duration = reduced.matches || unseen ? 0 : secondary && !opening ? 220 : 400;
+    // Let the slower primary spring settle below one pixel per 1000px of travel.
+    const settle = secondary ? (opening ? 400 : 220) : (value ? 480 : 560);
+    const duration = reduced.matches || unseen ? 0 : settle;
     const [boundsResponse,centerResponse] = value
       ? (opening ? [.35,.22] : [.22,.35])
       : (opening ? [.4,.25] : [.28,.4]);
@@ -478,12 +557,21 @@
     const fromWidth = value ? width * .69 : Math.max(1,rect.width);
     const fromHeight = value ? fromWidth * .2 : Math.max(1,rect.height);
     const x = value ? (start ? left+fromWidth/2 : left+width-fromWidth/2) : rect.left+rect.width/2;
-    const y = value ? Math.max(top+fromHeight/2,Math.min(top+height-fromHeight/2,rect.top+rect.height/2)) : rect.top+rect.height/2;
+    let y = rect.top + rect.height/2;
+    if (value) {
+      const min = top+fromHeight/2, max = Math.max(min,top+height-fromHeight/2);
+      y = rect.top > top && rect.bottom < top+height ? Math.max(min,Math.min(max,y)) : entry.down ? min : max;
+    }
     const dx = x - left - width/2, dy = y - top - height/2;
     const blur = 50 / devicePixelRatio;
-    // Sample the 80 ms icon dissolve more closely than the spring tail.
+    // Keep the fast reveal and dissolve boundaries exact, then thin out the settling tail.
     let elapsed = duration;
-    for (let ms=0; ms<=duration; ms += (value || (copy && ms<140)) ? 10 : 20) {
+    const step = ms => {
+      if (secondary) return 20;
+      if ((value && !opening) || ms < 60 || (copy && (ms === 120 || ms === 130))) return 10;
+      return ms < 200 ? 20 : 40;
+    };
+    for (let ms=0; ms<=duration; ms+=step(ms)) {
       const state = entry.sample(ms);
       const size = Math.max(0,state.size.position);
       if (secondary) {
@@ -507,21 +595,21 @@
         transform:`translate(${dx*(1-center)}px,${dy*(1-center)}px) scale(${sx},${sy})`,
         borderRadius:`${r/sx}px / ${r/sy}px`
       };
+      if (!value || opening) frame.offset = duration ? ms/duration : 1;
       if (copy) {
-        frame.offset = duration ? ms/duration : 1;
-        if (entry.floating) {
-          const mix = Math.min(1,size)*100;
-          frame.backgroundColor = `color-mix(in srgb, var(--mx-glass-tint) ${mix}%, ${entry.anchorTint})`;
+        if (entry.floating && ms%40 === 0) {
+          frame.backgroundColor = size >= 1 ? 'var(--mx-glass-tint)' : size === 0 ? entry.anchorTint
+            : `color-mix(in srgb, var(--mx-glass-tint) ${size*100}%, ${entry.anchorTint})`;
         }
         frame.opacity = cover * (entry.floating ? 1 : fade);
         if (!opening || initial) source.push({offset:frame.offset, opacity:1-cover});
         // The opening glyphs are fully transparent after the initial dissolve.
         if (!opening || ms <= 80) {
-          icon.push({offset:frame.offset, transform:`translate(${-dx*center}px,${-dy*center}px) scale(${w/fromWidth})`,
+          icon.push({offset:opening ? ms/80 : frame.offset, transform:`translate(${-dx*center}px,${-dy*center}px) scale(${w/fromWidth})`,
             opacity:1-fade, filter:`blur(${blur*fade}px)`});
         }
       } else {
-        frame.opacity = value && opening && size <= .1 ? 0 : alpha;
+        frame.opacity = value && opening && !initial?.alpha && size <= .1 ? 0 : alpha;
         if (value && !opening) frame.filter = `blur(${30*(1-sharpness)}px)`;
       }
       // Counter the panel's vertical stretch so glyphs scale uniformly.
@@ -531,7 +619,7 @@
           row.opacity = alpha;
           row.filter = `blur(${blur*(1-alpha)}px)`;
         }
-        if (copy) row.offset = frame.offset;
+        if (frame.offset != null) row.offset = frame.offset;
         content.push(row);
       }
       panel.push(frame);
@@ -545,10 +633,22 @@
     entry.motion = [menu.animate(panel,timing)];
     if (items) entry.motion.push(items.animate(content,timing));
     if (copy) {
-      entry.motion.push(copy.animate(icon,timing));
+      entry.motion.push(copy.animate(icon,opening ? {...timing,duration:Math.min(80,elapsed)} : timing));
       if (!opening || initial) entry.motion.push(copy.firstElementChild.animate(source,timing));
     }
     return entry.motion[0];
+  }
+  function releaseMenu(entry) {
+    const {menu,layer,home} = entry;
+    entry.motion.forEach(animation => animation.cancel());
+    layer.remove();
+    if (entry.header) {
+      entry.header.nextElementSibling.remove();
+      entry.header.remove();
+    } else {
+      entry.items.replaceWith(...entry.items.childNodes);
+    }
+    home.replaceWith(menu);
   }
   function dismiss(all = false, restoreFocus = true) {
     if (!stack.length) return;
@@ -559,7 +659,7 @@
       parent.menu.inert = false;
     }
     for (const entry of closing) {
-      const {menu, trigger, anchor, layer, home} = entry;
+      const {menu, trigger, anchor, layer} = entry;
       trigger.setAttribute('aria-expanded','false');
       trigger.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:false}));
       entry.header?.setAttribute('aria-expanded','false');
@@ -570,56 +670,105 @@
       entry.finish = () => {
         if (closingMenus.get(menu) !== entry || entry.motion[0] !== animation) return;
         closingMenus.delete(menu);
-        entry.motion.forEach(animation => animation.cancel());
-        layer.remove();
-        if (entry.header) {
-          entry.header.nextElementSibling.remove();
-          entry.header.remove();
-        } else {
-          anchor.classList.remove('mx-source');
-          entry.items.replaceWith(...entry.items.childNodes);
-        }
+        if (!entry.header) anchor.classList.remove('mx-source');
         menu.inert = false;
-        home.replaceWith(menu);
+        releaseMenu(entry);
       };
       closingMenus.set(menu,entry);
       animation.finished.then(entry.finish,entry.finish);
     }
     if (restoreFocus) closing[0].trigger.focus({preventScroll:true});
   }
+  // Measure static menus and compile their opening animations without changing focus or expanded state.
+  const prepared = new WeakMap();
+  window.addEventListener('load', () => {
+    const queue = document.querySelectorAll('.miuix [data-mx-open]');
+    let index = 0;
+    function next() {
+      if (index >= queue.length || reduced.matches) return;
+      if (window.requestIdleCallback) requestIdleCallback(prepare,{timeout:300});
+      else setTimeout(prepare,60);
+    }
+    function prepare(deadline) {
+      // Skip non-menu triggers in the same idle slice, but only measure one popup per frame.
+      while (index < queue.length) {
+        const trigger = queue[index++];
+        if (prepareMenu(trigger) || !deadline?.timeRemaining()) break;
+      }
+      next();
+    }
+    function prepareMenu(trigger) {
+      const menu = document.getElementById(trigger.dataset.mxOpen);
+      if (stack.length || !menu?.matches('.mx-menu') || closingMenus.has(menu) || trigger.matches(':active,:disabled,[aria-disabled=true]') ||
+          trigger.closest('dialog,.mx-menu,[inert],[hidden]')) return;
+      const rect = trigger.getBoundingClientRect();
+      if (!rect.width || !rect.height || ((rect.top >= innerHeight || rect.bottom <= 0 || rect.left >= innerWidth || rect.right <= 0) &&
+          !trigger.closest('[data-mx-preload]'))) return;
+      const entry = buildMenu(trigger,menu);
+      if (entry.copy) entry.content = trigger.innerHTML;
+      morph(entry,true);
+      releaseMenu(entry);
+      prepared.set(trigger,entry);
+      return true;
+    }
+    next();
+  },{once:true});
+
   function openMenu(trigger, menu, bounds) {
     const parent = stack.at(-1);
     const secondary = !!parent?.menu.contains(trigger);
     if (!secondary) dismiss(true,false);
+    showMenu(buildMenu(trigger,menu,bounds,secondary && parent));
+  }
+  function buildMenu(trigger,menu,bounds,parent) {
+    const secondary = !!parent;
     const closing = closingMenus.get(menu);
     const value = !bounds && !secondary && !trigger.matches('.mx-btn') && trigger.querySelector('.mx-value');
     const anchor = value || trigger;
     const copyAnchor = !secondary && !value && !bounds;
     const align = secondary ? 'start' : value ? null : trigger.dataset.mxAlign;
-    const rect = secondary
+    const anchorStyle = getComputedStyle(anchor);
+    let press = 1;
+    let rect = secondary
       ? new DOMRect(parent.left + trigger.offsetLeft,
-          parent.top + (parent.items?.offsetTop || 0) + trigger.offsetTop - parent.menu.scrollTop,
+          parent.top + trigger.offsetTop - (parent.items || parent.menu).scrollTop,
           trigger.offsetWidth, trigger.offsetHeight)
       : bounds || anchor.getBoundingClientRect();
+    // Press feedback affects the first frame, not the resting bounds we collapse back to.
+    if (copyAnchor && anchorStyle.transform !== 'none') {
+      const matrix = new DOMMatrixReadOnly(anchorStyle.transform);
+      if (matrix.a === matrix.d && matrix.a > 0 && matrix.a < 1 && !matrix.b && !matrix.c) {
+        press = matrix.a;
+        const width = rect.width/press, height = rect.height/press;
+        rect = new DOMRect(rect.left+(rect.width-width)/2,rect.top+(rect.height-height)/2,width,height);
+      }
+    }
     // Only reverse a closing animation if its anchor and placement are still current.
-    if (closing?.trigger === trigger && closing.secondary === secondary && !!closing.copy === copyAnchor && !closing.value &&
+    if (closing?.trigger === trigger && closing.anchor === anchor && closing.secondary === secondary && !!closing.copy === copyAnchor &&
         closing.align === align && closing.viewportWidth === innerWidth && closing.viewportHeight === innerHeight &&
         ['x','y','width','height'].every(key => Math.abs(closing.rect[key]-rect[key]) < 1)) {
       closingMenus.delete(menu);
       menu.inert = false;
       closing.layer.style.pointerEvents = '';
-      showMenu(closing);
-      return;
+      return closing;
     }
     closing?.finish();
-    const anchorStyle = getComputedStyle(anchor);
-    const radius = value ? 4 : Math.min(rect.height/2,parseFloat(anchorStyle.borderRadius) || 4);
     const anchorTint = anchorStyle.backgroundColor;
+    const root = trigger.closest('.miuix');
+    const cached = prepared.get(trigger);
+    prepared.delete(trigger);
+    const ready = cached?.menu === menu && cached.anchor === anchor && cached.theme === root.dataset.theme &&
+      !secondary && !bounds && !reduced.matches && (!cached.copy || cached.content === trigger.innerHTML) ? cached : null;
     const home = document.createComment('mx-menu');
     const layer = document.createElement('div');
     layer.className = 'mx-popup-layer';
     let copy, items, header;
-    if (copyAnchor) copy = copyContent(anchor,layer,rect,anchorStyle);
+    if (copyAnchor) {
+      copy = ready?.copy || copyContent(anchor,anchorStyle);
+      Object.assign(copy.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+      layer.append(copy);
+    }
+    const radius = value ? 4 : Math.min(rect.height/2,parseFloat(anchorStyle.borderRadius) || 4);
     menu.before(home);
     layer.append(menu);
     if (secondary) {
@@ -634,7 +783,7 @@
       divider.className = 'mx-divider';
       menu.prepend(header,divider);
     } else {
-      items = document.createElement('div');
+      items = ready?.items || document.createElement('div');
       items.className = 'mx-popup-column';
       items.append(...menu.childNodes);
       menu.append(items);
@@ -645,35 +794,42 @@
       layer.popover = 'manual';
       modal.append(layer);
       layer.showPopover();
-    } else (modal || trigger.closest('.miuix')).append(layer);
+    } else (modal || root).append(layer);
     const width = menu.offsetWidth, height = menu.offsetHeight;
     const padding = secondary ? parseFloat(getComputedStyle(menu).paddingTop) : 0;
     const rtl = getComputedStyle(trigger).direction === 'rtl';
     const start = value ? rect.left+rect.width/2 <= innerWidth/2 : align === 'start' ? !rtl : rtl;
     const alignedLeft = align === 'center' ? rect.left+(rect.width-width)/2 : start ? rect.left : rect.right-width;
+    const minTop = Math.max(0,Math.min(12,rect.top));
     const below = innerHeight-12-rect.top;
-    const down = secondary || height <= below || below >= rect.bottom-12;
+    const down = secondary || height <= below || below >= rect.bottom-minTop;
     const left = Math.max(12,Math.min(innerWidth-width-12,alignedLeft));
-    const top = Math.max(12,Math.min(innerHeight-height-12,down ? rect.top : rect.bottom-height));
+    const top = Math.max(minTop,Math.min(innerHeight-height-12,down ? rect.top : rect.bottom-height));
     const entry = {menu,trigger,anchor,layer,rect,left,top,width,height,secondary,home,copy,items,header,
-      padding,radius,start,value,anchorTint,align,rtl,viewportWidth:innerWidth,viewportHeight:innerHeight};
+      padding,radius,start,down,value,anchorTint,align,rtl,press,theme:root.dataset.theme,viewportWidth:innerWidth,viewportHeight:innerHeight};
+    // Scrolling both the panel and its anchor equally leaves all animation offsets intact.
+    if (ready && ready.width === width && ready.height === height && ready.start === start && ready.down === down &&
+        Math.abs(ready.rect.width-rect.width) < 1 && Math.abs(ready.rect.height-rect.height) < 1 &&
+        Math.abs(ready.rect.left-ready.left-(rect.left-left)) < 1 && Math.abs(ready.rect.top-ready.top-(rect.top-top)) < 1) {
+      entry.motion = ready.motion;
+      entry.sample = ready.sample;
+    }
     entry.floating = anchor.matches('.mx-glass,[data-glass],.mx-fab,.mx-top-bar.mx-compact .mx-icon-btn');
     layer.onclick = e => { if (e.target === layer) dismiss(); };
     layer.addEventListener('touchmove', e => {
       if (e.target === layer && e.cancelable) e.preventDefault();
     }, {passive:false});
-    showMenu(entry);
+    return entry;
   }
   function showMenu(entry) {
     const {menu,trigger,anchor,secondary,height} = entry;
     // Read scroll geometry with the panel measurement, before position and state writes.
     const current = entry.header || menu.querySelector('button:enabled[aria-checked=true]') || menu.querySelector('button:enabled');
-    if (current && menu.scrollHeight > height) {
+    const viewport = entry.items || menu;
+    if (current && !entry.finish && viewport.scrollHeight > height) {
       const top = current.offsetTop;
-      menu.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
+      viewport.scrollTop = top+current.offsetHeight > height ? top-height/2 : 0;
     }
-    menu.style.left = entry.left+'px';
-    menu.style.top = entry.top+'px';
     if (secondary) {
       const parent = stack.at(-1).menu;
       parent.classList.add('mx-stacked');
@@ -683,9 +839,18 @@
     stack.push(entry);
     trigger.setAttribute('aria-expanded','true');
     trigger.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:true}));
+    menu.style.left = entry.left+'px';
+    menu.style.top = entry.top+'px';
     if (!secondary && (entry.copy || entry.value)) anchor.classList.add('mx-source');
     current?.focus({preventScroll:true});
-    morph(entry,true);
+    if (entry.motion?.[0].playState === 'idle') entry.motion.forEach(animation => animation.play());
+    else morph(entry,true);
+    if (entry.press !== 1) {
+      for (const el of [menu,entry.copy]) {
+        entry.motion.push(el.animate({transform:[`scale(${entry.press})`,'scale(1)']},{duration:80,composite:'add'}));
+      }
+      entry.press = 1;
+    }
   }
   document.addEventListener('close', e => {
     if (stack.length && e.target.contains(stack[0].trigger)) dismiss(true,false);
@@ -805,6 +970,7 @@
     }
     const clear = target.closest('.mx-clear');
     if (clear) {
+      event.preventDefault();
       const input = clear.closest('.mx-search,.mx-field').querySelector('input,textarea');
       if (input.disabled || input.readOnly) return;
       input.value = '';
@@ -830,9 +996,11 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc4', init, setTheme, snackbar, updateSlider, openMenu };
+  window.Miuix = { version: '1.0.0rc5', init, setTheme, snackbar, updateSlider, openMenu };
   // Deferred scripts run while interactive. Let glass and controls attach before measuring layout.
   if (document.readyState === 'loading' || (document.readyState === 'interactive' && document.currentScript?.defer && !document.currentScript.async)) {
+    // Resolve the theme before deferred glass scripts build their materials.
+    if (document.body?.matches('.miuix[data-mode]')) setTheme(document.body.dataset.mode,document.body);
     document.addEventListener('DOMContentLoaded', () => init(), {once:true});
   } else init();
 })();

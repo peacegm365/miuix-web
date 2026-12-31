@@ -16,8 +16,14 @@
 
 - 单选 `menuitemradio` 更新触发器的 `value` 并派发 `change`；监听触发器，不必遍历菜单项改选中状态。`menuitemcheckbox` 独立切换，普通 `menuitem` 执行一次操作。
 - 级联菜单在父项上再写 `data-mx-open` 指向另一个 `.mx-menu`，不手写返回行。必要时用 `data-mx-dismiss="none"`、`level` 或 `all` 控制关闭范围。
-- 位置用触发器 `data-mx-align="start"`、`center` 或 `end`。确需自定义视口锚点时才调用 `Miuix.openMenu(trigger, menu, rect)`，其中 `rect` 可取自 `getBoundingClientRect()`。
+- 设置行内保留 `.mx-value`，菜单从这个值展开并自动选择靠近的屏幕边缘。要从整个按钮变形展开，使用 `.mx-btn` 或 `.mx-icon-btn`，可设 `data-mx-align="start"`、`center` 或 `end`（默认）。只有自定义视口锚点才传 `Miuix.openMenu(trigger, menu, rect)`，传入矩形会跳过按钮和设置值的专用动效。
 - 展开期间菜单可能临时移到根层，避免依赖原父元素的 CSS 组合选择器和事件代理。要跟随展开状态，监听触发器 `expandedchange` 的布尔值 `event.detail`。
+
+## 下拉动效与排查
+
+- 首屏可见的静态触发器会在页面加载后的空闲时间自动预热。仅在需要提前准备屏幕外已布局的菜单时，给触发器或其容器加 `data-mx-preload`。隐藏或尚未挂载的节点无法预先测量。
+- 给 `.mx-menu` 设置 `--mx-menu-height` 限制长列表高度，由库处理内部滚动。菜单展开时会临时包裹内容，样式用 `.mx-menu button`，避免依赖直接子节点或覆盖动画的 `transform`、`opacity`、`overflow`。
+- 回归时分别检查按钮和设置行：按压后打开再关闭，确认回到原位置；收起途中再点同一触发器，确认没有闪回起点；长列表滚动后打开子菜单，确认标题对准原行。
 
 ## 确认与取消
 

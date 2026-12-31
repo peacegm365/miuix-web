@@ -11,7 +11,7 @@
 | 文本 | `.mx-field` 包含原生 input 或 textarea | 关联可见 label；提交时读 `.value`，不要用 placeholder 代替名称 |
 | 滚轮 | `<mx-wheel min="1" max="60" value="10"></mx-wheel>` | 加载交互扩展，监听 `change` 读取 `.value` |
 
-输入值用于实时预览时监听 `input`；提交或持久化用 `change` 或表单 `submit`，不要让同一次操作触发两次保存。开关拖动交给 `miuix-controls.js`，不要用全局 `:active` 规则禁用切换动画。
+输入值用于实时预览时监听 `input`；提交或持久化用 `change` 或表单 `submit`，不要让同一次操作触发两次保存。开关拖动交给 `miuix-controls.js`。若切换中再次拖动出现跳变，先核对 CSS 与交互脚本版本，再检查自定义 `:active` 或 `::before` 是否覆盖了滑块的 `transform` 和过渡。
 
 ## 亮度与区间
 

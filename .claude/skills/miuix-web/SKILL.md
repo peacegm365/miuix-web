@@ -2,7 +2,7 @@
 name: miuix-web
 description: >-
   用 Miuix Web 在 HTML、CSS、JavaScript 或 Android WebView 中搭建、修改和排查 HyperOS 4 / OS4 风格界面。
-  适用于 miuix.css、miuix.js、.mx-*、<mx-*>、Miuix.*，以及用该库实现设置页、玻璃材质、导航、菜单和弹窗的任务。
+  适用于接入或离线升级 miuix.css、miuix.js 及可选模块，以及用 .mx-*、<mx-*>、Miuix.* 实现设置页、玻璃材质、导航、菜单和弹窗。
   不用于 Flutter 的 flutter_miuix 或 Kotlin Compose 项目。
 license: Apache-2.0
 ---
@@ -24,9 +24,15 @@ license: Apache-2.0
 | 下拉、级联、确认、底部面板、搜索 | [菜单与弹层](references/overlays.md) | 触发器指向 ID，区分选择、确认和关闭 |
 | 明暗主题、颜色、符号、OS4 玻璃和滚动性能 | [主题与玻璃](references/appearance.md) | 先用默认样式，再按需开启折射 |
 
+## 接入或升级运行库
+
+- **HTML / WebView**：用 `miuix-web-<版本>.zip` 中的 `miuix/`。已有项目按原路径整套替换所用模块，保留业务文件和自定义样式。若修改过库文件，先备份并分离定制部分。`miuix-web-demo-*.zip` 仅用于体验。
+- **npm 构建项目**：将发行页的 `.tgz` 放入 `vendor/`，例如 `npm install --offline ./vendor/miuix-web-1.0.0-rc.5.tgz`。入口按顺序导入 `miuix-web/miuix.css`、`miuix-web` 和所需模块，保留包和锁文件，重新构建。不要再用脚本标签引入同一份库。
+- **升级验收**：保持原页面标记和事件绑定，确认 CSS、核心脚本和扩展来自同一版。重新加载后核对 `Miuix.version`（如 `1.0.0rc5`）；仍是旧版时检查实际资源路径和 WebView 缓存。
+
 ## 最小可运行页面
 
-假设三个文件与 HTML 同目录。新页面可从这里开始；已有页面只补缺少的部分，不再嵌套一套文档或重复注册组件。
+以下示例使用控件库 ZIP 的目录结构。已有页面只补缺少的部分，不再嵌套一套文档或重复注册组件。
 
 ```html
 <!doctype html>
@@ -35,9 +41,9 @@ license: Apache-2.0
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>通知设置</title>
-  <link rel="stylesheet" href="miuix.css">
-  <script defer src="miuix.js"></script>
-  <script defer src="miuix-controls.js"></script>
+  <link rel="stylesheet" href="miuix/miuix.css">
+  <script defer src="miuix/miuix.js"></script>
+  <script defer src="miuix/miuix-controls.js"></script>
 </head>
 <body class="miuix" data-mode="auto">
   <main>

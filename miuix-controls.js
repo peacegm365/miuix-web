@@ -8,13 +8,15 @@
     const input = e.target.closest('.mx-switch:enabled');
     if (!input || !e.isPrimary || e.button !== 0) return;
     const sign = getComputedStyle(input).direction === 'rtl' ? -1 : 1;
-    const initial = input.checked ? 21 : 0;
-    let offset = initial, dragging = false;
+    let initial, offset, dragging = false;
     input.setPointerCapture(e.pointerId);
     input.onpointermove = move => {
       const dx = (move.clientX - e.clientX) * sign;
       if (!dragging) {
         if (Math.abs(dx) < 4) return;
+        // A new drag can catch the thumb before the previous spring settles.
+        const transform = getComputedStyle(input,'::before').transform;
+        initial = transform === 'none' ? (input.checked ? 21 : 0) : clamp(new DOMMatrixReadOnly(transform).m41 * sign,21);
         dragging = true;
         input.classList.add('mx-dragging');
       }
@@ -53,6 +55,7 @@
     if (input.disabled) return;
     event.preventDefault();
     group.setPointerCapture(event.pointerId);
+    input.classList.add('mx-dragging');
     input.focus({preventScroll:true});
     const initial = input.value;
     group.onpointermove = e => {
@@ -62,6 +65,7 @@
     };
     group.onpointermove(event);
     group.onlostpointercapture = () => {
+      input.classList.remove('mx-dragging');
       group.onpointermove = null;
       if (input.value !== initial) emit(input, 'change');
     };
@@ -84,6 +88,7 @@
       }
       this.itemHeight = Number(this.getAttribute('item-height') ?? 42);
       if (!(this.itemHeight > 0 && Number.isFinite(this.itemHeight))) throw RangeError('Expected positive item-height');
+      this.halfSpan = rows/2;
       this.style.setProperty('--wheel-item',this.itemHeight+'px');
       this.style.setProperty('--wheel-pad', (rows-1)*this.itemHeight/2+'px');
       // Only the centre cycle is exposed to assistive technologies.
@@ -115,7 +120,9 @@
       };
       this.list.onscroll = () => {
         if (!this.list.clientHeight) return;
-        const row = clamp(Math.round(this.list.scrollTop / this.itemHeight),this.list.childElementCount-1);
+        const position = this.list.scrollTop / this.itemHeight;
+        const row = clamp(Math.round(position),this.list.childElementCount-1);
+        this.paint(position);
         this.select(row % this.count,false,true,row);
         if (wrap) {
           clearTimeout(this.settle);
@@ -130,13 +137,27 @@
       this.resize?.disconnect();
       clearTimeout(this.settle);
     }
+    // NumberPicker.kt: update only the visible rows, including partially clipped ones.
+    paint(position) {
+      const items = this.list.children;
+      const end = Math.min(items.length,Math.ceil(position+this.halfSpan));
+      for (let i=Math.max(0,Math.floor(position-this.halfSpan)); i<end; i++) {
+        const d = Math.min(1,Math.abs(i-position)/this.halfSpan);
+        items[i].style.opacity = (1-d)*(1-d*.5);
+        items[i].style.scale = 1-.2*d;
+      }
+    }
     align() { this.select(this.index,true,false); }
     get value() { return this.index + this.min; }
     set value(v) { this.select(Number(v)-this.min,true,false); }
     select(index, scroll = true, notify = true, row) {
       index = clamp(Math.round(index),this.count-1);
       const centre = this.base+index;
-      if (scroll) this.list.scrollTop = centre*this.itemHeight;
+      if (scroll) {
+        this.list.scrollTop = centre*this.itemHeight;
+        this.paint(centre);
+      }
+      if (this.selected === this.list.children[row ?? centre]) return;
       this.selected?.classList.remove('mx-centre');
       this.selected = this.list.children[row ?? centre];
       this.selected.classList.add('mx-centre');
@@ -212,12 +233,14 @@
         const delta = e.touches[0].clientY - start;
         if (delta <= 0 || this.scrollTop > 0) return this.ontouchcancel();
         if (e.cancelable) e.preventDefault();
+        this.setAttribute('data-pulling','');
         this.style.setProperty('--pull', Math.min(90, delta / 2) + 'px');
         this.toggleAttribute('data-ready', delta >= threshold);
         emit(this,'pullprogress',clamp(delta / threshold,1));
       };
       this.ontouchcancel = () => {
         start = undefined;
+        this.removeAttribute('data-pulling');
         this.removeAttribute('data-ready');
         this.style.removeProperty('--pull');
       };
@@ -457,7 +480,9 @@
         this.timer = setTimeout(() => this.sync(),120);
       };
       const selected = [...this.children].find(page => page.id && document.querySelector(`input:checked[aria-controls="${CSS.escape(page.id)}"]`));
-      if (selected) this.select(selected,'instant');
+      // A fresh pager starts at the first page. Measuring it here forces layout during upgrade.
+      if (selected && (this.initialized || selected !== this.firstElementChild)) this.select(selected,'instant');
+      this.initialized = true;
     }
     disconnectedCallback() { clearTimeout(this.timer); }
     select(page,behavior = 'auto') {

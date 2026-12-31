@@ -27,8 +27,19 @@
     const data = ctx.createImageData(w, h);
     const corners = radii.map(radius => Math.min(w / 2, h / 2, radius * scale));
     const band = Math.max(1, Math.min(w / 2, h / 2, edge.width * scale / 3));
+    // Outside the rounded ends, all middle rows (and columns) have identical normals.
+    const cap = Math.ceil(Math.max(band,...corners));
+    const pixels = new Uint32Array(data.data.buffer);
     for (let y = 0; y < h; y++) {
+      if (y > cap && y < h-cap) {
+        pixels.copyWithin(y*w,cap*w,(cap+1)*w);
+        continue;
+      }
       for (let x = 0; x < w; x++) {
+        if (x > cap && x < w-cap) {
+          pixels.fill(pixels[y*w+cap],y*w+x,y*w+w-cap);
+          x = w-cap;
+        }
         const dx = x + .5 - w / 2, dy = y + .5 - h / 2;
         const r = corners[(dy >= 0 ? 2 : 0) + (dx >= 0 ? 1 : 0)];
         const a = Math.abs(dx) - w / 2 + r, b = Math.abs(dy) - h / 2 + r;
