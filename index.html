@@ -31,15 +31,20 @@
     <label><input type="radio" name="category" value="controls" checked>控件</label>
     <label><input type="radio" name="category" value="common">通用</label>
     <label><input type="radio" name="category" value="materials">材质</label>
+    <label><input type="radio" name="category" value="os4">OS4</label>
     <label><input type="radio" name="category" value="symbol">图标</label>
   </div>
   <div class="gallery">
     <section data-kind="controls">
       <h2>分段导航 <small>GlassSegmentedTabRow</small></h2>
       <div class="mx-tabs" id="period" role="radiogroup" aria-label="隐私与安全">
-        <label><input type="radio" name="privacy" checked>隐私</label>
-        <label><input type="radio" name="privacy">安全</label>
+        <label><input type="radio" name="privacy" aria-controls="privacyPage" checked>隐私</label>
+        <label><input type="radio" name="privacy" aria-controls="securityPage">安全</label>
       </div>
+      <mx-pager aria-label="隐私与安全">
+        <div id="privacyPage"><label class="mx-row"><span class="mx-grow">隐藏通知内容</span><input type="checkbox" class="mx-switch"></label></div>
+        <div id="securityPage"><label class="mx-row"><span class="mx-grow">登录提醒</span><input type="checkbox" class="mx-switch" checked></label></div>
+      </mx-pager>
     </section>
     <section data-kind="controls">
       <h2>按钮下拉 <small>GlassTransformPopup</small></h2>
@@ -128,6 +133,88 @@
           <label class="mx-field mx-glass"><input type="text" placeholder=" "><span>描述</span></label>
         </div>
       </div>
+    </section>
+    <section data-kind="os4" hidden>
+      <h2>玻璃与光线 <small>GlassPanel · GlassPress · EdgeStroke</small></h2>
+      <div class="scene" id="glassScene">
+        <button type="button" id="os4Panel" class="mx-panel mx-glass mx-press mx-edge mx-texture mx-pad" data-glass data-shadow="regular" data-press="tilt" data-mx-open="glassSheet" aria-haspopup="dialog">
+          <mx-symbol name="DisplayBrightness"></mx-symbol>
+          <strong class="mx-title3">玻璃面板</strong>
+          <span class="mx-summary">按住倾斜，点击调整光影</span>
+        </button>
+      </div>
+      <div class="mx-nav-group">
+        <div class="mx-nav" role="radiogroup" aria-label="预览色调">
+          <label><input type="radio" name="tint" value="" checked>原色</label>
+          <label><input type="radio" name="tint" value="TintBlue">蓝色</label>
+        </div>
+        <button type="button" class="mx-icon-btn mx-glass" data-mx-open="glassSheet" aria-haspopup="dialog" aria-label="调整光影"><mx-symbol name="Settings"></mx-symbol></button>
+      </div>
+    </section>
+    <section data-kind="os4" hidden>
+      <h2>主题与外观 <small>ColorPalette · ThemeController</small></h2>
+      <div class="mx-card mx-glass">
+        <div class="mx-row">
+          <span class="mx-grow">主题色<span class="mx-summary">选择颜色，预览整页配色</span></span>
+          <button type="button" class="mx-btn mx-flat" id="resetSeed">还原</button>
+          <mx-palette class="mx-row-bottom" id="seedPalette" rows="3" hue-columns="8" no-gray aria-label="主题色"></mx-palette>
+        </div>
+        <hr class="mx-divider">
+        <button class="mx-row" data-mx-open="appearance" aria-haspopup="menu"><span class="mx-grow">外观模式</span><span class="mx-value">跟随系统</span></button>
+      </div>
+    </section>
+    <section data-kind="os4" hidden>
+      <h2>底部导航 <small>NavigationBar · FloatingNavigationBar</small></h2>
+      <div class="stack">
+        <div class="mx-tabs mx-scroll mx-contour" id="navDisplay" role="radiogroup" aria-label="导航显示方式">
+          <label><input type="radio" name="navDisplay" value="both" checked>图文</label>
+          <label><input type="radio" name="navDisplay" value="icons">图标</label>
+          <label><input type="radio" name="navDisplay" value="selected">选中显示</label>
+          <label><input type="radio" name="navDisplay" value="floating">悬浮</label>
+        </div>
+        <mx-pager class="mx-card" aria-label="导航内容">
+          <div class="mx-row" id="navPhotos">照片 · 最近拍摄</div>
+          <div class="mx-row" id="navAlbums">相册 · 我的收藏</div>
+          <div class="mx-row" id="navShared">共享 · 3 条新消息</div>
+        </mx-pager>
+        <nav class="mx-navigation" id="navPreview" aria-label="图库导航">
+          <label><input type="radio" name="galleryPage" aria-controls="navPhotos" checked><mx-symbol name="Image"></mx-symbol><span class="mx-label">照片</span></label>
+          <label><input type="radio" name="galleryPage" aria-controls="navAlbums"><mx-symbol name="Folder"></mx-symbol><span class="mx-label">相册</span></label>
+          <label><input type="radio" name="galleryPage" aria-controls="navShared"><span class="mx-badged"><mx-symbol name="Share"></mx-symbol><span class="mx-badge">3</span></span><span class="mx-label">共享</span></label>
+        </nav>
+      </div>
+    </section>
+    <section data-kind="os4" hidden>
+      <h2>路径导航 <small>BreadcrumbBar</small></h2>
+      <div class="mx-card">
+        <nav class="mx-crumbs" id="photoPath" aria-label="照片位置">
+          <button>内部存储</button><button>DCIM</button><button>Camera</button><button>旅行相册</button><button aria-current="location">精选照片</button>
+        </nav>
+        <div class="mx-row"><span class="mx-grow">当前目录</span><output class="mx-value" id="currentFolder">精选照片</output></div>
+      </div>
+    </section>
+    <section data-kind="os4" class="wide" hidden>
+      <h2>页面转场 <small>NavDisplay · GlassTopAppBar</small></h2>
+      <mx-stack class="mx-card mx-glass" id="motionPages" data-block-input>
+        <div data-page="start">
+          <button type="button" class="mx-row mx-arrow" data-go="expand"><span class="mx-grow">从入口展开<span class="mx-summary">切换转场，再向下拖动返回</span></span></button>
+        </div>
+        <div data-page="expand" data-transition="expand" hidden>
+          <header class="mx-top-bar">
+            <button class="mx-icon-btn" data-back aria-label="返回"><mx-symbol name="ChevronBackward"></mx-symbol></button>
+            <div class="mx-compact-title">展开<small>独立返回动画</small></div>
+            <div class="mx-top-bottom"><button class="mx-row mx-arrow" data-replace="slide"><span class="mx-grow">替换为横向滑入页</span></button></div>
+          </header>
+        </div>
+        <div data-page="slide" data-pop-transition="expand" hidden>
+          <button class="mx-row mx-arrow" data-go="modal"><span class="mx-grow">从底部打开</span></button>
+          <button class="mx-row" data-back>收回到入口</button>
+        </div>
+        <div data-page="modal" data-transition="modal" data-swipe="down" hidden>
+          <div class="mx-swipe-handle mx-row">向下拖动此处返回上一页</div>
+          <div class="mx-actions"><button class="mx-btn mx-flat" data-back>上一步</button><button class="mx-btn mx-primary" data-back="start">返回入口</button></div>
+        </div>
+      </mx-stack>
     </section>
     <section data-kind="common" hidden>
       <h2>通知设置 <small>Switch · Checkbox · Arrow</small></h2>
@@ -230,7 +317,7 @@
         <div class="mx-bar mx-small">文件库</div>
         <mx-stack data-transition="none">
           <div data-page="recent" id="recentFiles">
-            <mx-scrollbar horizontal><nav class="mx-crumbs" aria-label="最近文件路径"><button data-go="storage">内部存储</button><span>Documents</span><span>相册</span><span aria-current="page">最近添加</span></nav></mx-scrollbar>
+            <mx-scrollbar horizontal persistent><nav class="mx-crumbs" data-overscroll="horizontal" aria-label="最近文件路径"><button data-go="storage">内部存储</button><span>Documents</span><span>相册</span><span aria-current="page">最近添加</span></nav></mx-scrollbar>
             <button class="mx-row mx-arrow" data-mx-open="previewWindow"><mx-symbol name="Image"></mx-symbol><span class="mx-grow">查看文件信息</span></button>
           </div>
           <div data-page="storage" id="storageFiles" hidden><button class="mx-row mx-arrow" data-go="recent"><mx-symbol name="Folder"></mx-symbol><span class="mx-grow">最近添加</span></button></div>
@@ -245,7 +332,7 @@
       <h2>颜色选择 <small>ColorPalette · ColorPicker</small></h2>
       <template id="colorControls">
         <div class="mx-card mx-glass mx-pad stack">
-          <mx-palette role="radiogroup" aria-label="调色板" value="#005ebb"></mx-palette>
+          <mx-palette id="colorPalette" role="radiogroup" aria-label="调色板" value="#005ebb"></mx-palette>
           <mx-color id="colorPicker" value="#005ebb"></mx-color>
           <hr class="mx-divider">
           <div class="mx-summary">独立色相滑块 · HSV</div>
@@ -376,6 +463,16 @@
   <button role="menuitem" data-mx-open="fileDialog" aria-haspopup="dialog" value="新建"><mx-symbol name="AddFolder"></mx-symbol>新建文件夹</button>
   <button role="menuitem" data-mx-open="fileDialog" aria-haspopup="dialog" value="添加" data-summary="将把所选照片添加到当前相册。"><mx-symbol name="AddImage"></mx-symbol>添加照片</button>
 </div>
+<dialog class="mx-sheet mx-glass" id="glassSheet" data-nested-scroll aria-labelledby="glassTitle">
+  <header class="mx-sheet-header mx-progressive-blur">
+    <div class="mx-bar"><h2 id="glassTitle">调整光影</h2><button class="mx-icon-btn mx-glass" data-mx-close aria-label="完成"><mx-symbol name="Close1"></mx-symbol></button></div>
+  </header>
+  <button type="button" class="mx-row" data-mx-open="shadows" aria-haspopup="menu" value="regular"><span class="mx-grow">阴影</span><span class="mx-value">常规</span></button>
+  <label class="mx-row"><span>横向光源</span><output for="roll"></output><input type="range" class="mx-slider" id="roll" min="-10" max="10" value="0" data-mx-points="0"></label>
+  <label class="mx-row"><span>纵向光源</span><output for="pitch"></output><input type="range" class="mx-slider" id="pitch" min="-10" max="10" value="0" data-mx-points="0"></label>
+  <label class="mx-row"><span class="mx-grow">边缘折射</span><input type="checkbox" class="mx-switch" id="refraction" checked></label>
+</dialog>
+<div class="mx-menu" id="shadows" role="menu" aria-label="阴影"></div>
 <dialog id="intervalSheet" class="mx-sheet mx-glass" aria-labelledby="intervalTitle">
   <form method="dialog">
     <h2 id="intervalTitle">提醒间隔（分钟）</h2>
@@ -391,7 +488,7 @@
   <form method="dialog">
     <h2 id="timeTitle">提醒时间</h2>
     <template>
-      <div class="mx-actions"><mx-wheel min="0" max="23" digits="2" rows="3" wrap aria-label="小时"></mx-wheel>：<mx-wheel min="0" max="59" digits="2" rows="3" wrap aria-label="分钟"></mx-wheel></div>
+      <div class="mx-actions"><mx-wheel min="0" max="23" digits="2" rows="3" item-height="48" wrap aria-label="小时"></mx-wheel>：<mx-wheel min="0" max="59" digits="2" rows="3" item-height="48" wrap aria-label="分钟"></mx-wheel></div>
     </template>
     <div class="mx-actions"><button class="mx-dialog-btn" value="cancel">取消</button><button class="mx-dialog-btn mx-primary" value="save">确定</button></div>
   </form>
@@ -410,7 +507,7 @@
 <dialog id="searchPanel" class="mx-search-overlay mx-glass" aria-label="搜索通用控件">
   <div class="mx-actions">
     <div class="mx-search mx-glass"><mx-symbol name="Search"></mx-symbol><input type="search" placeholder="搜索通用控件" aria-label="搜索通用控件" autofocus><button class="mx-clear" aria-label="清除">×</button></div>
-    <button class="mx-icon-btn mx-glass" aria-label="关闭搜索"><mx-symbol name="Close1"></mx-symbol></button>
+    <button class="mx-icon-btn mx-glass" data-mx-close aria-label="关闭搜索"><mx-symbol name="Close1"></mx-symbol></button>
   </div>
   <div class="mx-scroll" id="matches"></div>
 </dialog>

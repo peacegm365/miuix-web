@@ -1,7 +1,7 @@
 body.miuix {
   margin: 0; min-height: 100svh;
 }
-body.miuix:not([data-theme=dark]), .miuix:not([data-theme=dark]) #appPages > [data-page=gallery] { background: #fff; }
+body.miuix:not([data-theme=dark],[data-seed]), .miuix:not([data-theme=dark],[data-seed]) #appPages > [data-page=gallery] { background: #fff; }
 .settings-page { max-width: 600px; margin: auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
 .settings-page > .mx-top-bar { margin-inline: -16px; }
 .settings-page > .mx-large-title { padding: 0 10px 18px; }
@@ -35,7 +35,9 @@ h2 small { font-size: 12px; color: var(--mx-summary); font-weight: 400; overflow
 .mx-card .mx-row { min-height: 60px; border-radius: 22px; }
 .mx-card .mx-divider { border-color: var(--mx-track); }
 .stack { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
-.workspace .mx-rail { align-self: stretch; }
+.workspace:has(.mx-rail:not(.mx-expanded)) { flex-direction: column; }
+.workspace .mx-grow { width: 100%; }
+main .mx-card.mx-glass:not([data-glass],[data-material]) { box-shadow: 0 4px 14px #00000012; }
 [data-kind=materials] .mx-row { justify-content: space-between; }
 [data-kind=materials] .mx-row .mx-value { overflow-wrap: anywhere; font-size: 14px; text-align: end; }
 [data-kind=materials] .mx-row > :first-child { flex: none; }
@@ -43,6 +45,12 @@ h2 small { font-size: 12px; color: var(--mx-summary); font-weight: 400; overflow
 #lens { max-width: 380px; margin: auto; padding: 8px 20px 26px; }
 #lens .mx-row { padding-inline: 0; }
 #styles button, #materials button { overflow-wrap: anywhere; font-size: 14px; }
+#glassScene { margin: 0 0 16px; background: linear-gradient(130deg, var(--mx-tint), var(--mx-card) 48%, var(--mx-primary) 48%, var(--mx-muted)); }
+#os4Panel { width: 100%; display: grid; justify-items: center; gap: 6px; border: none; }
+#os4Panel mx-symbol { font-size: 36px; }
+#motionPages { --mx-nav-radius: 20px; }
+#motionPages .mx-top-bar { padding-top: 0; min-height: 52px; }
+#motionPages .mx-actions { padding: 8px 12px; }
 .symbol-options { display: grid; grid-template-columns: minmax(0,1fr) 110px; gap: 12px; align-items: center; }
 .symbol-options input[type=search], #symbolGroup { width: 100%; min-width: 0; background-color: var(--mx-track); border: 0; border-radius: 22px; padding: 10px 12px; min-height: 42px; font-size: 14px; }
 #symbolGroup .mx-value { font-size: inherit; white-space: nowrap; }

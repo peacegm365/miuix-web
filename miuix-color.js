@@ -71,17 +71,39 @@
   const hex = rgb => '#' + rgb.map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
   const channels = {HSV:'HSVA',OkHsv:'HSVA',OkLab:'Labα',OkLch:'LCHA'};
   Miuix.color = {toRGB,fromRGB};
-  // ColorPalette.kt: 12 HSV hues, a gray column and seven lightness levels.
+  // Browser approximation of seed-based theme roles, shared by light/dark modes.
+  Miuix.setSeed = (seed,root = document.querySelector('.miuix')) => {
+    if (!seed) {
+      root.removeAttribute('data-seed');
+      root.style.removeProperty('--mx-seed');
+      return;
+    }
+    if (!/^#[0-9a-f]{6}$/i.test(seed)) throw TypeError('Expected #RRGGBB');
+    const [,c,h] = fromRGB('OkLch',seed.slice(1).match(/../g).map(v => parseInt(v,16)/255));
+    root.style.setProperty('--mx-seed',`${Math.min(.18,c)} ${h}`);
+    root.dataset.seed = seed;
+  };
+
+  // ColorPalette.kt: distribute hues around the middle row, then mix toward white/black.
   let paletteId = 0;
   customElements.define('mx-palette', class extends HTMLElement {
     connectedCallback() {
       if (this.childElementCount) return;
       const name = this.getAttribute('name') || `mx-palette-${++paletteId}`;
-      for (let row=0; row<7; row++) {
-        const mix = row < 3 ? (3-row)*.25 : (row-3)*.2;
-        for (let col=0; col<13; col++) {
-          const rgb = col === 12 ? Array(3).fill(1-row/6) :
-            toRGB('HSV',[col*30,1,220/300]).map(c => c*(1-mix) + (row<3 ? mix : 0));
+      const rows = Number(this.getAttribute('rows') ?? 7);
+      const hues = Number(this.getAttribute('hue-columns') ?? 12);
+      if (![rows,hues].every(n => Number.isInteger(n) && n > 0)) throw RangeError('Expected positive palette dimensions');
+      this.gray = !this.hasAttribute('no-gray');
+      if (!this.hasAttribute('role')) this.setAttribute('role','radiogroup');
+      const columns = hues + Number(this.gray), middle = Math.floor(rows/2);
+      this.style.gridTemplateColumns = `repeat(${columns},minmax(0,1fr))`;
+      this.style.aspectRatio = `${columns}/${rows}`;
+      const base = Array.from({length:hues},(_,i) => toRGB('HSV',[i*360/hues,1,rows === 1 ? 1 : 220/300]));
+      for (let row=0; row<rows; row++) {
+        const mix = row === middle ? 0 : row < middle ? .75*(middle-row)/middle : .6*(row-middle)/(rows-1-middle);
+        for (let col=0; col<columns; col++) {
+          const rgb = col === hues ? Array(3).fill(rows === 1 ? 1 : 1-row/(rows-1)) :
+            base[col].map(c => c*(1-mix) + (row<middle ? mix : 0));
           const swatch = document.createElement('input');
           swatch.type = 'radio';
           swatch.name = name;
@@ -97,8 +119,12 @@
         if (e.button !== 0 || !e.isPrimary) return;
         this.setPointerCapture(e.pointerId);
         this.onpointermove = move => {
-          const input = document.elementFromPoint(move.clientX,move.clientY);
-          if (input?.parentElement === this && !input.checked) input.click();
+          const rect = this.getBoundingClientRect();
+          const cell = (v,n) => Math.max(0,Math.min(n-1,Math.floor(v*n)));
+          const col = cell((move.clientX-rect.left)/rect.width,columns);
+          const row = cell((move.clientY-rect.top)/rect.height,rows);
+          const input = this.children[row*columns+(this.matches(':dir(rtl)') ? columns-1-col : col)];
+          if (!input.checked) input.click();
         };
         this.onpointermove(e);
         this.onlostpointercapture = () => { this.onpointermove = null; };
@@ -111,7 +137,7 @@
       const gray = fromRGB('HSV',target)[1] < .05;
       let best = Infinity, nearest;
       for (const swatch of this.children) {
-        if ((swatch.rgb[0] === swatch.rgb[1] && swatch.rgb[1] === swatch.rgb[2]) !== gray) continue;
+        if (this.gray && (swatch.rgb[0] === swatch.rgb[1] && swatch.rgb[1] === swatch.rgb[2]) !== gray) continue;
         const distance = swatch.rgb.reduce((sum,c,i) => sum + (c-target[i])**2,0);
         if (distance < best) { best = distance; nearest = swatch; }
       }

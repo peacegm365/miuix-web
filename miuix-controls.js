@@ -13,15 +13,20 @@
     input.setPointerCapture(e.pointerId);
     input.onpointermove = move => {
       const dx = (move.clientX - e.clientX) * sign;
-      if (!dragging && Math.abs(dx) < 4) return;
-      dragging = true;
+      if (!dragging) {
+        if (Math.abs(dx) < 4) return;
+        dragging = true;
+        input.classList.add('mx-dragging');
+      }
       offset = clamp(initial + dx,21);
       input.style.setProperty('--mx-drag',offset * sign + 'px');
     };
     input.onpointerup = input.onlostpointercapture = end => {
       input.onpointermove = input.onpointerup = input.onlostpointercapture = null;
+      if (!dragging) return;
+      input.classList.remove('mx-dragging');
       input.style.removeProperty('--mx-drag');
-      if (!dragging || end.type !== 'pointerup') return;
+      if (end.type !== 'pointerup') return;
       // The following native click should toggle only if the thumb crossed halfway.
       if ((offset >= 10.5) === input.checked) {
         const suppress = event => event.preventDefault();
@@ -77,7 +82,10 @@
       if (!Number.isInteger(this.count) || this.count < 1 || !Number.isInteger(rows) || rows < 3 || rows % 2 !== 1) {
         throw RangeError('Expected a non-empty integer range and an odd row count of at least 3');
       }
-      this.style.setProperty('--wheel-pad', (rows-1)*21+'px');
+      this.itemHeight = Number(this.getAttribute('item-height') ?? 42);
+      if (!(this.itemHeight > 0 && Number.isFinite(this.itemHeight))) throw RangeError('Expected positive item-height');
+      this.style.setProperty('--wheel-item',this.itemHeight+'px');
+      this.style.setProperty('--wheel-pad', (rows-1)*this.itemHeight/2+'px');
       // Only the centre cycle is exposed to assistive technologies.
       const wrap = this.hasAttribute('wrap') && this.count > 1;
       this.base = wrap ? Math.ceil(rows / this.count) * this.count : 0;
@@ -107,7 +115,7 @@
       };
       this.list.onscroll = () => {
         if (!this.list.clientHeight) return;
-        const row = clamp(Math.round(this.list.scrollTop / 42),this.list.childElementCount-1);
+        const row = clamp(Math.round(this.list.scrollTop / this.itemHeight),this.list.childElementCount-1);
         this.select(row % this.count,false,true,row);
         if (wrap) {
           clearTimeout(this.settle);
@@ -128,7 +136,7 @@
     select(index, scroll = true, notify = true, row) {
       index = clamp(Math.round(index),this.count-1);
       const centre = this.base+index;
-      if (scroll) this.list.scrollTop = centre*42;
+      if (scroll) this.list.scrollTop = centre*this.itemHeight;
       this.selected?.classList.remove('mx-centre');
       this.selected = this.list.children[row ?? centre];
       this.selected.classList.add('mx-centre');
@@ -163,10 +171,10 @@
         thumb.style.transform = `translate${horizontal ? 'X' : 'Y'}(${view[offset]*ratio}px)`;
         thumb.classList.add('mx-visible');
         clearTimeout(this.fade);
-        this.fade = setTimeout(() => thumb.classList.remove('mx-visible'),1000);
+        if (!this.hasAttribute('persistent')) this.fade = setTimeout(() => thumb.classList.remove('mx-visible'),1000);
       };
       thumb.onpointerdown = e => {
-        if (!e.isPrimary || e.button || !ratio) return;
+        if (!e.isPrimary || e.button || !ratio || this.hasAttribute('passive')) return;
         thumb.setPointerCapture(e.pointerId);
         const start = view[offset];
         thumb.onpointermove = move => {
@@ -192,8 +200,11 @@
 
   customElements.define('mx-refresh', class extends HTMLElement {
     connectedCallback() {
+      const threshold = Number(this.getAttribute('threshold') ?? 112);
+      if (!(threshold > 0 && Number.isFinite(threshold))) throw RangeError('Expected positive threshold');
       let start;
       this.ontouchstart = e => {
+        if (e.touches.length !== 1 || this.hasAttribute('disabled')) return this.ontouchcancel();
         if (this.scrollTop <= 0 && this.getAttribute('aria-busy') !== 'true') start = e.touches[0].clientY;
       };
       this.ontouchmove = e => {
@@ -202,8 +213,8 @@
         if (delta <= 0 || this.scrollTop > 0) return this.ontouchcancel();
         if (e.cancelable) e.preventDefault();
         this.style.setProperty('--pull', Math.min(90, delta / 2) + 'px');
-        this.toggleAttribute('data-ready', delta >= 112);
-        emit(this,'pullprogress',clamp(delta / 112,1));
+        this.toggleAttribute('data-ready', delta >= threshold);
+        emit(this,'pullprogress',clamp(delta / threshold,1));
       };
       this.ontouchcancel = () => {
         start = undefined;
@@ -216,7 +227,7 @@
       };
     }
     refresh() {
-      if (this.getAttribute('aria-busy') === 'true') return;
+      if (this.hasAttribute('disabled') || this.getAttribute('aria-busy') === 'true') return;
       clearTimeout(this.complete);
       this.removeAttribute('data-complete');
       this.setAttribute('aria-busy','true');
@@ -243,48 +254,78 @@
       this.history = [];
       this.restore(this.browserHistory && history.state);
       this.onclick = e => {
-        const link = e.target.closest('[data-go],[data-back]');
+        const link = e.target.closest('[data-go],[data-replace],[data-back]');
         if (!link || link.closest('mx-stack') !== this) return;
-        if (link.hasAttribute('data-back')) this.back();
+        if (link.dataset.back) this.popUntil(link.dataset.back);
+        else if (link.hasAttribute('data-back')) this.back();
+        else if (link.dataset.replace) this.replace(link.dataset.replace);
         else this.push(link.dataset.go,link);
       };
       this.onpointerdown = e => {
-        if (this.history.length < 2 || this.pendingBack != null || !e.isPrimary || e.button || e.target.closest('input,button,textarea,select,mx-stack') !== this) return;
-        const rect = this.getBoundingClientRect(), sign = this.matches(':dir(rtl)') ? -1 : 1;
-        if ((sign > 0 ? e.clientX-rect.left : rect.right-e.clientX) > 26) return;
+        if (this.history.length < 2 || this.pendingBack != null || !e.isPrimary || e.button) return;
+        if (e.target.closest('input,button,textarea,select,mx-stack,mx-pager,.mx-tabs,.mx-rail,.mx-nav,.mx-navigation,.mx-dual') !== this) return;
         const page = this.history.at(-1), previous = this.history.at(-2);
-        const motion = page.dataset.transition || this.dataset.transition;
-        if (motion === 'none' || motion === 'modal') return;
+        const motion = this.motion(page,true);
+        const swipe = page.dataset.swipe ?? this.dataset.swipe;
+        if (motion === 'none' || swipe === 'none' || (!swipe && motion === 'modal')) return;
+        const {vertical,sign,slide} = this.direction(motion,swipe);
+        const rect = this.getBoundingClientRect();
+        const size = vertical ? rect.height : rect.width;
+        const axis = vertical ? 'clientY' : 'clientX';
+        // Vertical dismiss owns only its handle; page scrolling must remain native.
+        const edgeDistance = sign > 0 ? e.clientX-rect.left : rect.right-e.clientX;
+        if (vertical ? !e.target.closest('.mx-swipe-handle') : edgeDistance > 26) return;
         this.finishMotion?.();
         this.setPointerCapture(e.pointerId);
         previous.hidden = false;
         previous.inert = true;
         page.style.zIndex = 1;
-        let distance = 0;
+        page.classList.add('mx-moving');
+        let progress = 0, velocity = 0, last = e.timeStamp;
         this.finishMotion = () => {
           this.onpointermove = this.onpointerup = this.onlostpointercapture = null;
           page.style.transform = page.style.zIndex = previous.style.transform = previous.style.opacity = '';
+          page.classList.remove('mx-moving');
           previous.hidden = true;
           previous.inert = false;
           this.finishMotion = null;
         };
         this.onpointermove = move => {
-          distance = clamp((move.clientX-e.clientX)*sign,rect.width);
-          page.style.transform = `translateX(${sign*distance}px)`;
-          previous.style.transform = `translateX(${sign*(distance-rect.width)/4}px)`;
-          previous.style.opacity = this.coverOpacity(1-distance/rect.width);
+          if (move.pointerId !== e.pointerId) return;
+          const next = clamp((move[axis]-e[axis])*sign/size,1);
+          if (move.timeStamp > last) velocity = (next-progress)*1000/(move.timeStamp-last);
+          progress = next;
+          last = move.timeStamp;
+          page.style.transform = slide(progress);
+          if (motion !== 'modal') {
+            previous.style.transform = slide((progress-1)/4);
+            previous.style.opacity = this.coverOpacity(1-progress);
+          }
         };
         this.onpointermove(e);
         this.onpointerup = this.onlostpointercapture = end => {
+          if (end.pointerId !== e.pointerId) return;
           this.onpointermove = this.onpointerup = this.onlostpointercapture = null;
-          if (end.type === 'pointerup' && distance > rect.width*.32 && this.back(distance/rect.width)) return;
-          if (!distance || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.finishMotion();
+          if (end.timeStamp-last > 100) velocity = 0;
+          const commit = Math.abs(velocity) >= 1 ? velocity > 0 : progress >= .5;
+          if (end.type === 'pointerup' && commit && this.back(progress)) return;
+          if (!progress || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.finishMotion();
           const timing = {duration:220,easing,fill:'both'};
-          const slide = page.animate({transform:'none'},timing);
-          const cover = previous.animate({transform:`translateX(${-sign*25}%)`,opacity:this.coverOpacity(1)},timing);
-          this.settle([cover,slide],this.finishMotion);
+          const animations = [page.animate({transform:'none'},timing)];
+          if (motion !== 'modal') animations.push(previous.animate({transform:slide(-.25),opacity:this.coverOpacity(1)},timing));
+          this.settle(animations,this.finishMotion);
         };
       };
+    }
+    motion(page,back) {
+      return (back && (page.dataset.popTransition || this.dataset.popTransition)) || page.dataset.transition || this.dataset.transition;
+    }
+    direction(motion,swipe) {
+      const vertical = swipe === 'up' || swipe === 'down' || (motion === 'modal' && swipe !== 'left' && swipe !== 'right');
+      const reverse = vertical ? swipe === 'up' : swipe === 'left' || (swipe !== 'right' && this.matches(':dir(rtl)'));
+      const sign = reverse ? -1 : 1;
+      const slide = progress => `translate${vertical ? 'Y' : 'X'}(${sign*100*progress}%)`;
+      return {vertical,sign,slide};
     }
     settle(animations, finish) {
       const slide = animations.at(-1);
@@ -297,13 +338,14 @@
     }
     coverOpacity(depth) {
       // Fold NavDisplay's dim scrim into the covered page over the black backdrop.
-      return (1-.1*depth) * (this.fullscreen ? 1-.5*depth : 1);
+      const dim = Number(this.dataset.dim ?? (this.fullscreen ? .5 : 0));
+      return (1-.1*depth) * (1-clamp(dim,1)*depth);
     }
     restore(state) {
       const pages = [...this.children].filter(p => p.hasAttribute('data-page'));
       const path = state?.mxPages?.map(name => pages.find(p => p.dataset.page === name));
       const from = this.history.at(-1);
-      this.history = path?.[0] === pages[0] && path.every(Boolean) ? path : [pages[0]];
+      this.history = path?.length && path.every(Boolean) ? path : [pages[0]];
       const progress = this.pendingBack || 0;
       this.pendingBack = null;
       if (from !== this.history.at(-1)) this.show(from,!!from && !this.history.includes(from),progress);
@@ -311,16 +353,40 @@
     push(name, source) {
       const page = [...this.children].find(p => p.dataset.page === name);
       const from = this.history.at(-1);
-      if (!page || page === from || this.pendingBack != null) return;
+      if (!page || page === from || this.pendingBack != null) return false;
       const index = this.history.indexOf(page);
       if (this.browserHistory) {
         if (index >= 0) return this.goBack(this.history.length-1-index,0);
-        history.pushState({mxPages:[...this.history.map(p => p.dataset.page),name]},'');
+        history.pushState({...history.state,mxPages:[...this.history.map(p => p.dataset.page),name]},'');
       }
       if (index < 0) page.mxSource = source;
       else this.history.length = index;
       this.history.push(page);
       this.show(from,index >= 0);
+      return true;
+    }
+    replace(name) {
+      const page = [...this.children].find(p => p.dataset.page === name);
+      if (!page || this.pendingBack != null || this.history.includes(page)) return false;
+      const from = this.history.at(-1);
+      const next = [...this.history.slice(0,-1),page];
+      if (this.browserHistory) history.replaceState({...history.state,mxPages:next.map(p => p.dataset.page)},'');
+      page.mxSource = from.mxSource;
+      this.history = next;
+      this.show(from,false);
+      return true;
+    }
+    popUntil(name) {
+      if (this.history.length < 2 || this.pendingBack != null) return false;
+      const match = typeof name === 'function' ? name : key => key === name;
+      let index = this.history.length-1;
+      while (index && !match(this.history[index].dataset.page)) index--;
+      if (index === this.history.length-1) return false;
+      if (this.browserHistory) return this.goBack(this.history.length-1-index,0);
+      const from = this.history.at(-1);
+      this.history.length = index+1;
+      this.show(from,true);
+      return true;
     }
     goBack(levels, progress) {
       this.pendingBack = progress;
@@ -337,37 +403,41 @@
       this.finishMotion?.();
       const current = this.history.at(-1);
       const top = back ? from : current, under = back ? current : from;
-      const motion = top.dataset.transition || this.dataset.transition;
+      const motion = this.motion(top,back);
       for (const page of this.children) page.hidden = page !== current;
       if (from && motion !== 'none' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         from.hidden = false;
         from.inert = true;
         top.style.zIndex = 1;
-        const rtl = this.matches(':dir(rtl)') ? -1 : 1;
+        top.classList.add('mx-moving');
+        const {slide} = this.direction(motion,top.dataset.swipe ?? this.dataset.swipe);
         const rest = 1-progress;
-        const side = {transform:`translateX(${rtl*100}%)`};
+        const side = {transform:slide(1)};
         const normal = {transform:'none',opacity:1};
         const nav = this.fullscreen && !progress;
+        const duration = Number(top.dataset.duration ?? this.dataset.duration ?? (nav ? 500 : 320));
         const play = (page,frames) => page.animate(back ? frames.reverse() : frames,{
-          duration:nav ? 500 : Math.round(320*rest),
+          duration:Math.round(Math.max(0,duration)*rest),
           easing:nav && CSS.supports('animation-timing-function',navCurve) ? navCurve : easing,fill:'both'
         });
         const animations = [];
-        if (motion === 'modal') side.transform = 'translateY(100%)';
-        else if (motion === 'expand' && top.mxSource?.offsetWidth && !progress) {
+        if (motion === 'expand' && top.mxSource?.offsetWidth && !progress) {
           const a = top.mxSource.getBoundingClientRect(), b = top.getBoundingClientRect();
           side.transform = `translate(${a.x-b.x+(a.width-b.width)/2}px,${a.y-b.y+(a.height-b.height)/2}px) scale(${a.width/b.width},${a.height/b.height})`;
           side.opacity = .35;
-        } else {
-          const covered = {transform:`translateX(${-rtl*25*rest}%)`,opacity:this.coverOpacity(rest)};
+          side.borderRadius = getComputedStyle(top.mxSource).borderRadius;
+          normal.borderRadius = getComputedStyle(top).borderRadius;
+        } else if (motion !== 'modal') {
+          const covered = {transform:slide(-.25*rest),opacity:this.coverOpacity(rest)};
           animations.push(play(under,[normal,covered]));
         }
-        const start = progress ? {transform:`translateX(${rtl*100*progress}%)`} : normal;
+        const start = progress ? {transform:slide(progress)} : normal;
         animations.push(play(top,[side,start]));
         this.settle(animations,() => {
           from.hidden = true;
           from.inert = false;
           top.style.zIndex = '';
+          top.classList.remove('mx-moving');
         });
       }
       if (back && top.mxSource && current.contains(top.mxSource)) top.mxSource.focus({preventScroll:true});
@@ -378,17 +448,42 @@
 
   window.addEventListener('popstate', e => document.querySelector('mx-stack[browser-history]')?.restore(e.state));
 
+  // Pager: let the browser arbitrate swipes against vertically scrolling children.
+  customElements.define('mx-pager', class extends HTMLElement {
+    connectedCallback() {
+      if ('onscrollend' in this) this.onscrollend = () => this.sync();
+      else this.onscroll = () => {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.sync(),120);
+      };
+      const selected = [...this.children].find(page => page.id && document.querySelector(`input:checked[aria-controls="${CSS.escape(page.id)}"]`));
+      if (selected) this.select(selected,'instant');
+    }
+    disconnectedCallback() { clearTimeout(this.timer); }
+    select(page,behavior = 'auto') {
+      const index = [...this.children].indexOf(page);
+      const sign = this.matches(':dir(rtl)') ? -1 : 1;
+      this.scrollTo({left:sign*index*this.clientWidth,behavior});
+    }
+    sync() {
+      const index = Math.round(Math.abs(this.scrollLeft)/this.clientWidth);
+      const page = this.children[index];
+      if (page) emit(this,'navigate',page.id);
+    }
+  });
+
   // Navigation bars can drive pages without duplicating a router.
   document.addEventListener('change', ({target}) => {
-    if (!target.matches(':is(.mx-nav,.mx-rail,.mx-tabs) input[type=radio][aria-controls]:checked')) return;
+    if (!target.matches(':is(.mx-nav,.mx-navigation,.mx-rail,.mx-tabs) input[type=radio][aria-controls]:checked')) return;
     const page = document.getElementById(target.getAttribute('aria-controls'));
     if (page?.parentElement?.matches('mx-stack')) page.parentElement.push(page.dataset.page,target);
+    if (page?.parentElement?.matches('mx-pager')) page.parentElement.select(page);
   });
-  document.addEventListener('navigate', ({target}) => {
-    if (!target.matches('mx-stack')) return;
-    const page = target.history.at(-1);
-    if (!page.id) return;
-    const selector = `:is(.mx-nav,.mx-rail,.mx-tabs) input[type=radio][aria-controls="${CSS.escape(page.id)}"]`;
+  document.addEventListener('navigate', ({target,detail}) => {
+    if (!target.matches('mx-stack,mx-pager')) return;
+    const id = target.matches('mx-pager') ? detail : target.history.at(-1).id;
+    if (!id) return;
+    const selector = `:is(.mx-nav,.mx-navigation,.mx-rail,.mx-tabs) input[type=radio][aria-controls="${CSS.escape(id)}"]`;
     for (const radio of document.querySelectorAll(selector)) {
       if (!radio.checked) {
         radio.checked = true;
@@ -415,9 +510,9 @@
     if (box && !box.contains(e.relatedTarget)) expandSearch(box,false);
   });
   document.addEventListener('keydown', e => {
-    const box = e.target.closest('.mx-search-bar');
-    if (!box || e.isComposing) return;
-    if (e.key === 'Escape') {
+    const box = e.target.closest('.mx-search-bar,.mx-search-overlay');
+    if (!box || e.isComposing || e.defaultPrevented) return;
+    if (e.key === 'Escape' && box.matches('.mx-search-bar')) {
       e.preventDefault();
       expandSearch(box,false);
       e.target.blur();
@@ -430,7 +525,11 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
     if (document.querySelector('dialog[open]') || (CSS.supports('selector(:popover-open)') && document.querySelector(':popover-open'))) return;
-    if (document.querySelector('mx-stack[fullscreen]')?.back()) e.preventDefault();
+    let local = e.target.closest('mx-stack') || document.querySelector('mx-stack[fullscreen]');
+    while (local) {
+      if (local.back()) return e.preventDefault();
+      local = local.parentElement.closest('mx-stack');
+    }
   });
 
   function suppressLongClick(event) {
@@ -440,17 +539,23 @@
     }
   }
   document.addEventListener('pointerdown', e => {
-    const card = e.target.closest('button.mx-card');
-    if (!card || !e.isPrimary || e.button || card.disabled) return;
-    card.removeEventListener('click',suppressLongClick,true);
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--mx-tilt-x',(0.5-(e.clientY-rect.y)/rect.height)*16+'deg');
-    card.style.setProperty('--mx-tilt-y',((e.clientX-rect.x)/rect.width-0.5)*16+'deg');
+    const card = e.target.closest('.mx-press,[data-press],[data-longpress],.mx-glass:is(.mx-icon-btn,.mx-btn,.mx-fab)');
+    if (!card || !e.isPrimary || e.button || card.matches(':disabled,[aria-disabled=true]')) return;
+    if (card.dataset.press === 'tilt') {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx-tilt-x',(0.5-(e.clientY-rect.y)/rect.height)*16+'deg');
+      card.style.setProperty('--mx-tilt-y',((e.clientX-rect.x)/rect.width-0.5)*16+'deg');
+    } else if (!card.dataset.press) {
+      const side = Math.min(card.offsetHeight,card.offsetWidth);
+      card.style.setProperty('--mx-press-scale',side ? Math.max(.9,1-10/side) : 1);
+    }
     if (!card.hasAttribute('data-longpress')) return;
+    card.removeEventListener('click',suppressLongClick,true);
     const events = new AbortController();
     const stop = () => { clearTimeout(timer); events.abort(); };
     const timer = setTimeout(() => {
       stop();
+      if (!card.isConnected || card.closest('[hidden],[inert],:disabled')) return;
       card.addEventListener('click',suppressLongClick,{capture:true,once:true});
       emit(card,'longpress');
     },500);
@@ -460,30 +565,81 @@
     for (const type of ['pointerup','pointercancel','blur']) window.addEventListener(type,stop,{signal:events.signal});
   });
 
-  // Dismiss a sheet from its handle without interfering with content scrolling.
+  function releaseSheet(sheet,distance,elapsed,commit) {
+    sheet.style.transform = '';
+    if (commit && (distance > Math.min(150,sheet.offsetHeight/2) || distance/Math.max(1,elapsed) > .8)) {
+      sheet.close();
+    } else if (distance && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sheet.animate([{transform:`translateY(${distance}px)`},{transform:'none'}],{duration:250,easing:'ease-out'});
+    }
+  }
   document.addEventListener('pointerdown', e => {
     const sheet = e.target.closest('.mx-handle,.mx-sheet h2')?.closest('.mx-sheet');
-    if (!sheet || sheet.getAttribute('closedby') === 'none' || e.button !== 0 || !e.isPrimary) return;
-    const rect = sheet.getBoundingClientRect();
-    const start = e.timeStamp;
+    if (!sheet || sheet.getAttribute('closedby') === 'none' || e.button || !e.isPrimary) return;
     sheet.setPointerCapture(e.pointerId);
     let distance = 0;
     sheet.onpointermove = move => {
-      distance = Math.max(0, move.clientY - e.clientY);
+      distance = Math.max(0,move.clientY-e.clientY);
       sheet.style.transform = `translateY(${distance}px)`;
     };
-    sheet.onpointerup = sheet.onpointercancel = end => {
-      sheet.onpointermove = sheet.onpointerup = sheet.onpointercancel = null;
-      sheet.style.transform = '';
-      const velocity = distance / Math.max(1,end.timeStamp - start);
-      if (end.type === 'pointerup' && (distance > Math.min(150,rect.height / 2) || velocity > .8)) sheet.close();
-      else if (distance && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        sheet.animate([{transform:`translateY(${distance}px)`},{transform:'none'}],{duration:250,easing:'ease-out'});
-      }
+    sheet.onpointerup = sheet.onlostpointercapture = end => {
+      sheet.onpointermove = sheet.onpointerup = sheet.onlostpointercapture = null;
+      releaseSheet(sheet,distance,end.timeStamp-e.timeStamp,end.type === 'pointerup');
     };
   });
 
+  // Only take a pull that starts at a boundary. All other touches scroll natively.
+  document.addEventListener('touchstart', e => {
+    const view = e.target.closest('[data-overscroll],.mx-sheet[data-nested-scroll]');
+    if (!view || e.touches.length !== 1 || e.target.closest('input,textarea,select,mx-wheel,mx-refresh,.mx-handle,.mx-sheet h2')) return;
+    const sheet = view.matches('.mx-sheet');
+    const horizontal = !sheet && view.dataset.overscroll === 'horizontal';
+    const rtl = horizontal && view.matches(':dir(rtl)');
+    const offset = horizontal ? 'scrollLeft' : 'scrollTop';
+    const size = horizontal ? view.clientWidth : view.clientHeight;
+    const max = (horizontal ? view.scrollWidth : view.scrollHeight)-size;
+    const position = Math.abs(view[offset]);
+    if (sheet && (view.getAttribute('closedby') === 'none' || position > 0)) return;
+    if (!size || (position > 0 && position < max-1)) return;
+    for (let el = e.target; el !== view; el = el.parentElement) {
+      if (el[offset] || el.matches('mx-scrollbar') || (!sheet && el.matches('.mx-scroll'))) return;
+    }
+    const start = e.touches[0], events = new AbortController();
+    const signal = events.signal;
+    let distance = 0;
+    function end(event) {
+      events.abort();
+      if (sheet) releaseSheet(view,distance,event.timeStamp-e.timeStamp,event.type === 'touchend');
+      else if (distance) {
+        const translate = view.style.translate;
+        view.style.translate = '';
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) view.animate([{translate},{translate:'none'}],{duration:320,easing});
+        emit(view,'overscroll',0);
+      }
+    }
+    view.addEventListener('touchmove', move => {
+      const dx = move.touches[0].clientX-start.clientX, dy = move.touches[0].clientY-start.clientY;
+      const delta = horizontal ? dx : dy;
+      const leading = rtl ? delta < 0 : delta > 0;
+      if (move.touches.length !== 1 || !move.cancelable || Math.abs(delta) < Math.abs(horizontal ? dy : dx) ||
+          (leading ? position > 0 : sheet || position < max-1)) return end(move);
+      move.preventDefault();
+      if (sheet) {
+        distance = delta;
+        view.style.transform = `translateY(${distance}px)`;
+      } else {
+        distance = delta/(2+3*Math.abs(delta)/size);
+        view.style.translate = horizontal ? `${distance}px` : `0 ${distance}px`;
+        emit(view,'overscroll',distance);
+      }
+    },{passive:false,signal});
+    view.addEventListener('touchend',end,{signal});
+    view.addEventListener('touchcancel',end,{signal});
+  },{passive:true});
+
   document.addEventListener('scroll', ({target}) => {
+    const overlay = target.closest?.('.mx-search-overlay');
+    if (overlay) overlay.classList.toggle('mx-scrolled',target.scrollTop > Number(overlay.dataset.threshold ?? .5));
     if (target.parentElement?.matches('.mx-scaffold')) {
       target.parentElement.querySelector('.mx-large')?.classList.toggle('mx-collapsed', target.scrollTop > 36);
     }

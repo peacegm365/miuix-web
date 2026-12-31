@@ -41,7 +41,7 @@
     track.style.setProperty(fill,position(input.valueAsNumber));
     if (points) {
       const vertical = track.matches('.mx-vertical');
-      const reverse = vertical || track.matches(':dir(rtl)');
+      const reverse = getComputedStyle(track).direction === 'rtl';
       const dots = points.map(point => {
         const active = group ? point >= low.valueAsNumber && point <= high.valueAsNumber : point <= input.valueAsNumber;
         const pos = position(reverse ? max+min-point : point);
@@ -57,11 +57,12 @@
   }
 
   function init(container = document) {
-    container.querySelectorAll('.miuix[data-mode="auto"]').forEach(root => setTheme('auto', root));
+    if (container.matches?.('.miuix[data-mode]')) setTheme(container.dataset.mode,container);
+    container.querySelectorAll('.miuix[data-mode]').forEach(root => setTheme(root.dataset.mode,root));
     container.querySelectorAll('.mx-slider').forEach(updateSlider);
-    container.querySelectorAll('.mx-tabs:not(.mx-scroll), .mx-nav').forEach(initTrack);
-    container.querySelectorAll('.mx-rail').forEach(initRail);
+    container.querySelectorAll('.mx-tabs:not(.mx-scroll), .mx-nav, .mx-rail').forEach(initTrack);
     container.querySelectorAll('.mx-top-bar').forEach(initTopBar);
+    container.querySelectorAll('.mx-tabs.mx-scroll.mx-contour,.mx-crumbs').forEach(initStrip);
   }
 
   function snackbar(message, root = document.querySelector('.miuix'), options = {}) {
@@ -79,11 +80,14 @@
     text.textContent = message;
     bar.append(text);
     const {label, run, withDismissAction, duration = 4000} = options;
+    let resolve;
+    const result = new Promise(done => resolve = done);
     const timer = duration === Infinity ? null : setTimeout(() => dismiss(),duration);
-    function dismiss(direction = 0) {
+    function dismiss(direction = 0, action = false) {
       if (bar.inert) return;
       bar.inert = true;
       clearTimeout(timer);
+      resolve(action ? 'action' : 'dismissed');
       const transform = direction ? `translateX(${direction * 100}%)` : 'translateY(12px)';
       bar.animate({transform,opacity:0},{duration:reduced.matches ? 0 : 180,fill:'forwards'}).finished.then(() => bar.remove());
     }
@@ -94,7 +98,7 @@
       button.textContent = label;
       button.onclick = () => {
         if (bar.inert) return;
-        dismiss();
+        dismiss(0,true);
         run?.();
       };
       bar.append(button);
@@ -108,7 +112,7 @@
       bar.append(close);
     }
     bar.onpointerdown = e => {
-      if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
+      if (options.swipe === false || !e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
       bar.setPointerCapture(e.pointerId);
       bar.onpointermove = move => {
         if (move.pointerId === e.pointerId) bar.style.transform = `translateX(${move.clientX-e.clientX}px)`;
@@ -126,6 +130,7 @@
       };
     };
     host.prepend(bar);
+    return {dismiss:() => dismiss(),result};
   }
 
   // Keep the native popover's outside-click and Escape behavior.
@@ -152,8 +157,43 @@
   document.addEventListener('input', event => {
     if (event.target.matches('.mx-slider')) updateSlider(event.target);
   },true);
+  // Center only the strip, without moving a surrounding page or pager.
+  function centerItem(strip, item, animate) {
+    if (strip.scrollWidth <= strip.clientWidth) return;
+    const delta = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + (item.offsetWidth-strip.clientWidth)/2;
+    strip.scrollBy({left:delta,behavior:animate && !reduced.matches ? 'smooth' : 'instant'});
+  }
+  const strips = new WeakSet();
+  function initStrip(strip) {
+    if (strips.has(strip)) return;
+    strips.add(strip);
+    const crumbs = strip.matches('.mx-crumbs');
+    const chip = crumbs ? null : document.createElement('span');
+    if (chip) {
+      chip.className = 'mx-indicator';
+      chip.setAttribute('aria-hidden','true');
+      strip.prepend(chip);
+    }
+    function align(animate) {
+      const item = crumbs ? strip.querySelector(':scope > [aria-current]:not([aria-current=false])') : strip.querySelector('input:checked')?.closest('label');
+      if (chip) chip.hidden = !item;
+      if (!item || !strip.clientWidth) return;
+      if (chip) {
+        chip.style.transitionDuration = animate ? '' : '0s';
+        chip.style.width = item.offsetWidth+'px';
+        chip.style.translate = item.offsetLeft+'px';
+      }
+      centerItem(strip,item,animate);
+    }
+    new ResizeObserver(() => align(false)).observe(strip);
+    if (crumbs) new MutationObserver(() => align(true)).observe(strip,{subtree:true,childList:true,attributeFilter:['aria-current']});
+    else {
+      strip.addEventListener('change', () => align(true));
+      strip.closest('form')?.addEventListener('reset', () => requestAnimationFrame(() => align(false)));
+    }
+  }
   document.addEventListener('change', ({target}) => {
-    if (target.matches('.mx-tabs.mx-scroll input:checked')) {
+    if (target.matches('.mx-tabs.mx-scroll:not(.mx-contour) input:checked')) {
       target.closest('label').scrollIntoView({block:'nearest',inline:'nearest'});
     }
   });
@@ -181,12 +221,12 @@
 
   function initTopBar(bar) {
     const title = bar.nextElementSibling;
-    if (!title?.matches('.mx-large-title') || bar.dataset.mxReady) return;
+    if (bar.dataset.mxReady) return;
+    const expandable = title?.matches('.mx-large-title');
     bar.dataset.mxReady = 'true';
     const scroller = bar.closest('.mx-scroll') || document;
     const viewport = scroller === document ? document.documentElement : scroller;
-    viewport.classList.add('mx-collapsible');
-    let height = 0, last;
+    let height = expandable ? 0 : 32, last;
     function update() {
       if (!height) return;
       const y = scroller === document ? window.scrollY : scroller.scrollTop;
@@ -194,9 +234,9 @@
       if (progress === last) return;
       last = progress;
       bar.classList.toggle('mx-scrolled',progress > 0);
-      bar.classList.toggle('mx-compact',progress >= 1/3);
+      bar.classList.toggle('mx-compact',!expandable || progress >= 1/3);
       bar.style.setProperty('--mx-collapse',progress);
-      title.style.setProperty('--mx-title-fade',Math.min(1,progress*3));
+      if (expandable) title.style.setProperty('--mx-title-fade',Math.min(1,progress*3));
     }
     function measure() {
       const size = title.offsetHeight;
@@ -208,32 +248,11 @@
       }
       update();
     }
-    new ResizeObserver(measure).observe(title);
+    if (expandable) {
+      viewport.classList.add('mx-collapsible');
+      new ResizeObserver(measure).observe(title);
+    } else update();
     scroller.addEventListener('scroll',update,{passive:true});
-  }
-
-  function initRail(rail) {
-    if (rail.querySelector('.mx-indicator')) return;
-    const chip = document.createElement('span');
-    chip.className = 'mx-indicator';
-    chip.setAttribute('aria-hidden','true');
-    rail.prepend(chip);
-    function align() {
-      const label = rail.querySelector('input:checked')?.closest('label');
-      chip.hidden = !label?.offsetHeight;
-      if (chip.hidden) return;
-      const top = label.offsetTop;
-      chip.style.height = label.offsetHeight+'px';
-      chip.style.translate = `0 ${top}px`;
-    }
-    const toggle = rail.querySelector('button[aria-expanded]');
-    toggle?.addEventListener('click', () => {
-      toggle.setAttribute('aria-expanded',rail.classList.toggle('mx-expanded'));
-      align();
-    });
-    rail.addEventListener('change',align);
-    chip.hidden = true;
-    new ResizeObserver(align).observe(rail);
   }
 
   function initTrack(track) {
@@ -242,6 +261,7 @@
     chip.className = 'mx-indicator';
     chip.setAttribute('aria-hidden', 'true');
     track.prepend(chip);
+    const rail = track.matches('.mx-rail');
     const overhang = track.matches('.mx-nav') ? 5 : 0;
     const left = {}, right = {};
     let frame, lastTime, trackWidth, drag;
@@ -288,13 +308,18 @@
       }
     }
     function bounds(label, origin, scale) {
+      if (rail) return {label,x:label.offsetLeft,end:label.offsetLeft+label.offsetWidth};
       const rect = label.getBoundingClientRect();
       return {label, x:(rect.left-origin)/scale-overhang, end:(rect.right-origin)/scale+overhang};
     }
     function align(mode) {
       const selected = track.querySelector('input:checked')?.closest('label');
-      chip.hidden = !selected;
-      if (!selected) return;
+      chip.hidden = !selected?.offsetHeight;
+      if (chip.hidden) return;
+      if (rail) {
+        chip.style.top = selected.offsetTop+'px';
+        chip.style.height = selected.offsetHeight+'px';
+      }
       const rect = track.getBoundingClientRect();
       if (!rect.width) return;
       // The bar can be scaled during a navigation/action handoff. Keep spring targets in layout pixels.
@@ -303,21 +328,52 @@
       move(x,end,mode);
     }
     new ResizeObserver(() => align()).observe(track);
-    track.addEventListener('change', () => align('settle'));
+    track.addEventListener('change', e => {
+      align(chip.hidden ? null : 'settle');
+      if (rail && track.scrollHeight > track.clientHeight) e.target.closest('label')?.scrollIntoView({block:'nearest'});
+    });
+    if (rail) {
+      const toggle = track.querySelector('button[aria-expanded]');
+      if (toggle?.getAttribute('aria-expanded') === 'true') track.classList.add('mx-expanded');
+      toggle?.setAttribute('aria-expanded',track.classList.contains('mx-expanded'));
+      toggle?.addEventListener('click', () => {
+        const labels = [...track.querySelectorAll(':scope > label')];
+        const before = labels.map(label => label.getBoundingClientRect());
+        const expanded = track.classList.toggle('mx-expanded');
+        toggle.setAttribute('aria-expanded',expanded);
+        track.scrollTop = 0;
+        align();
+        if (!reduced.matches) labels.forEach((label,i) => {
+          const rect = label.getBoundingClientRect();
+          const transform = `translate(${before[i].x-rect.x}px,${before[i].y-rect.y}px)`;
+          label.animate([{transform},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.8,.2,1)'});
+        });
+        track.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:expanded}));
+      });
+    }
     track.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0) return;
+      if (track.closest('[inert],[hidden]') || (rail && (track.matches('.mx-expanded') || e.target.closest('button')))) return;
       if (!trackWidth) align();
       // Freeze hit regions for this gesture, independent of the stretched capsule.
       const rect = track.getBoundingClientRect();
       const origin = rect.left;
       const scale = rect.width/track.offsetWidth;
-      const slots = [...track.querySelectorAll('label')].map(label => bounds(label,origin,scale));
+      const slots = [...track.querySelectorAll('label')].filter(label => label.offsetWidth).map(label => bounds(label,origin,scale));
+      if (!slots.length) return;
       const nearest = x => {
         const distance = slot => Math.abs((slot.x+slot.end)/2 - (x-origin)/scale);
         return slots.reduce((a,b) => distance(a) <= distance(b) ? a : b);
       };
       const first = nearest(e.clientX);
       if (first.label.querySelector('input').disabled) return;
+      if (chip.hidden) {
+        chip.hidden = false;
+        if (rail) {
+          chip.style.top = first.label.offsetTop+'px';
+          chip.style.height = first.label.offsetHeight+'px';
+        }
+      }
       track.setPointerCapture(e.pointerId);
       drag = {nearest, first, scale, current:first, start:e.clientX, last:e.clientX};
       track.classList.add('mx-pressed');
@@ -353,7 +409,7 @@
       drag.current.label.classList.remove('mx-touch');
       drag = null;
       track.classList.remove('mx-pressed');
-      if (e.type === 'pointerup' && !input.disabled && !input.checked) input.click();
+      if (e.type === 'pointerup' && !track.closest('[inert],[hidden]') && !input.disabled && !input.checked) input.click();
       else align('settle');
     }
     track.addEventListener('pointerup',release);
@@ -380,7 +436,7 @@
     });
     copy.append(surface);
     for (const node of anchor.childNodes) {
-      const child = node.cloneNode(true);
+      const child = node.cloneNode(node.localName !== 'mx-symbol');
       if (child instanceof HTMLElement) child.style.fontSize = getComputedStyle(node).fontSize;
       copy.append(child);
     }
@@ -458,16 +514,26 @@
           frame.backgroundColor = `color-mix(in srgb, var(--mx-glass-tint) ${mix}%, ${entry.anchorTint})`;
         }
         frame.opacity = cover * (entry.floating ? 1 : fade);
-        source.push({offset:frame.offset, opacity:1-cover});
-        icon.push({offset:frame.offset, transform:`translate(${-dx*center}px,${-dy*center}px) scale(${w/fromWidth})`,
-          opacity:1-fade, filter:`blur(${blur*fade}px)`});
+        if (!opening || initial) source.push({offset:frame.offset, opacity:1-cover});
+        // The opening glyphs are fully transparent after the initial dissolve.
+        if (!opening || ms <= 80) {
+          icon.push({offset:frame.offset, transform:`translate(${-dx*center}px,${-dy*center}px) scale(${w/fromWidth})`,
+            opacity:1-fade, filter:`blur(${blur*fade}px)`});
+        }
       } else {
         frame.opacity = value && opening && size <= .1 ? 0 : alpha;
         if (value && !opening) frame.filter = `blur(${30*(1-sharpness)}px)`;
       }
       // Counter the panel's vertical stretch so glyphs scale uniformly.
-      if (items) content.push({offset:frame.offset, transform:`scaleY(${sx/sy})`, opacity:copy ? alpha : 1,
-        filter:copy ? `blur(${blur*(1-alpha)}px)` : 'none'});
+      if (items) {
+        const row = {transform:`scaleY(${sx/sy})`};
+        if (copy && (ms === 0 || ms === duration || (opening ? ms === 50 || ms === 130 : ms === 80))) {
+          row.opacity = alpha;
+          row.filter = `blur(${blur*(1-alpha)}px)`;
+        }
+        if (copy) row.offset = frame.offset;
+        content.push(row);
+      }
       panel.push(frame);
       if (value && !opening && size <= .0001 && ms > 0) {
         elapsed = ms;
@@ -495,6 +561,7 @@
     for (const entry of closing) {
       const {menu, trigger, anchor, layer, home} = entry;
       trigger.setAttribute('aria-expanded','false');
+      trigger.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:false}));
       entry.header?.setAttribute('aria-expanded','false');
       menu.classList.remove('mx-stacked');
       menu.inert = true;
@@ -568,11 +635,17 @@
       menu.prepend(header,divider);
     } else {
       items = document.createElement('div');
+      items.className = 'mx-popup-column';
       items.append(...menu.childNodes);
       menu.append(items);
     }
     menu.style.minWidth = secondary ? parent.width+'px' : '';
-    trigger.closest('.miuix').append(layer);
+    const modal = trigger.closest('dialog[open]');
+    if (modal && layer.showPopover) {
+      layer.popover = 'manual';
+      modal.append(layer);
+      layer.showPopover();
+    } else (modal || trigger.closest('.miuix')).append(layer);
     const width = menu.offsetWidth, height = menu.offsetHeight;
     const padding = secondary ? parseFloat(getComputedStyle(menu).paddingTop) : 0;
     const rtl = getComputedStyle(trigger).direction === 'rtl';
@@ -609,10 +682,14 @@
     }
     stack.push(entry);
     trigger.setAttribute('aria-expanded','true');
+    trigger.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:true}));
     if (!secondary && (entry.copy || entry.value)) anchor.classList.add('mx-source');
     current?.focus({preventScroll:true});
     morph(entry,true);
   }
+  document.addEventListener('close', e => {
+    if (stack.length && e.target.contains(stack[0].trigger)) dismiss(true,false);
+  },true);
   window.addEventListener('resize', () => dismiss(true));
   document.addEventListener('navigate', ({target}) => {
     if (stack.length && target.contains(stack[0].trigger)) dismiss(true,false);
@@ -628,11 +705,12 @@
     } else if (e.key === (entry.rtl ? 'ArrowLeft' : 'ArrowRight')) {
       const current = document.activeElement;
       if (entry.menu.contains(current) && current.dataset.mxOpen) current.click();
-    } else if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const buttons = [...entry.menu.querySelectorAll('button:enabled')];
+    } else if (['Tab','ArrowDown','ArrowUp','Home','End'].includes(e.key)) {
+      const buttons = [...entry.menu.querySelectorAll('button:enabled')].filter(b => b.offsetHeight);
       const index = buttons.indexOf(document.activeElement);
       const step = e.key === 'ArrowUp' || e.shiftKey ? -1 : 1;
-      buttons[(index+step+buttons.length)%buttons.length]?.focus();
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length-1 : (index+step+buttons.length)%buttons.length;
+      buttons[next]?.focus();
     } else return;
     e.preventDefault();
   });
@@ -656,6 +734,7 @@
     const target = event.target;
     const opener = target.closest('[data-mx-open], .mx-dropdown > summary');
     if (opener) {
+      if (opener.matches(':disabled,[aria-disabled=true]')) return;
       const dialog = opener.dataset.mxOpen ? document.getElementById(opener.dataset.mxOpen) : opener.nextElementSibling;
       if (dialog?.matches('.mx-menu')) {
         event.preventDefault();
@@ -672,10 +751,16 @@
         if (dialog.matches('.mx-sheet') && !dialog.querySelector('.mx-handle')) {
           const handle = document.createElement('div');
           handle.className = 'mx-handle';
-          dialog.prepend(handle);
+          (dialog.querySelector(':scope > .mx-sheet-header') || dialog).prepend(handle);
         }
         dialog.returnValue = '';
         dialog.showModal();
+        opener.setAttribute('aria-expanded','true');
+        opener.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:true}));
+        dialog.addEventListener('close', () => {
+          opener.setAttribute('aria-expanded','false');
+          opener.dispatchEvent(new CustomEvent('expandedchange',{bubbles:true,detail:false}));
+        },{once:true});
         if (dialog.querySelector('.mx-choices')) {
           dialog.mxOpener = opener;
           dialog.querySelector('.mx-choices button[aria-pressed=true]:enabled')?.focus();
@@ -692,6 +777,7 @@
       let dismissMode = radio ? 'level' : 'all';
       if (item.matches('[role=menuitemcheckbox]')) {
         item.setAttribute('aria-checked',item.getAttribute('aria-checked') !== 'true');
+        item.dispatchEvent(new Event('change',{bubbles:true}));
         dismissMode = 'none';
       } else if (radio && item.getAttribute('aria-checked') !== 'true') {
         const group = item.closest('[role=group]') || menu;
@@ -712,6 +798,11 @@
       const mode = item.dataset.mxDismiss || menu.dataset.mxDismiss || dismissMode;
       if (mode !== 'none') dismiss(mode === 'all');
     }
+    const close = target.closest('[data-mx-close]');
+    if (close) {
+      event.preventDefault();
+      close.closest('dialog')?.close(close.value);
+    }
     const clear = target.closest('.mx-clear');
     if (clear) {
       const input = clear.closest('.mx-search,.mx-field').querySelector('input,textarea');
@@ -722,7 +813,7 @@
     }
     if (target.matches('.mx-dialog, .mx-sheet, .mx-search-overlay')) {
       const rect = target.getBoundingClientRect();
-      if (target.getAttribute('closedby') === 'none') return;
+      if (target.getAttribute('closedby') && target.getAttribute('closedby') !== 'any') return;
       if (event.clientX < rect.left || event.clientX > rect.right ||
           event.clientY < rect.top || event.clientY > rect.bottom) target.close();
     }
@@ -739,7 +830,9 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc3', init, setTheme, snackbar, updateSlider, openMenu };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
-  else init();
+  window.Miuix = { version: '1.0.0rc4', init, setTheme, snackbar, updateSlider, openMenu };
+  // Deferred scripts run while interactive. Let glass and controls attach before measuring layout.
+  if (document.readyState === 'loading' || (document.readyState === 'interactive' && document.currentScript?.defer && !document.currentScript.async)) {
+    document.addEventListener('DOMContentLoaded', () => init(), {once:true});
+  } else init();
 })();

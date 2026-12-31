@@ -2,15 +2,18 @@ const $ = selector => document.querySelector(selector);
 $('#version').textContent = Miuix.version;
 function showCategory() {
   const kind = $('#filters :checked').value;
-  for (const section of document.querySelectorAll('[data-kind]')) {
-    section.hidden = section.dataset.kind !== kind;
-  }
   if (kind === 'common') initCommon();
-  if (kind === 'materials' && !$('#styles').childElementCount) {
-    options('#styles', Object.keys(Miuix.glassPresets.styles).map(s => [s,s]), $('#lens').dataset.glass);
-    options('#materials', [['auto','跟随主题'], ...Object.keys(Miuix.glassPresets.materials).map(s => [s,s])], 'auto');
+  if (kind === 'materials') initMaterials();
+  for (const section of document.querySelectorAll('[data-kind]')) {
+    const hidden = section.dataset.kind !== kind;
+    if (section.hidden !== hidden) section.hidden = hidden;
   }
   if (kind === 'symbol' && !symbolNames) showSymbols();
+}
+function initMaterials() {
+  if ($('#styles').childElementCount) return;
+  options('#styles', Object.keys(Miuix.glassPresets.styles).map(s => [s,s]), $('#lens').dataset.glass);
+  options('#materials', [['auto','跟随主题'], ...Object.keys(Miuix.glassPresets.materials).map(s => [s,s])], 'auto');
 }
 
 $('#options [data-settings]').onclick = () => {
@@ -83,7 +86,7 @@ function initCommon() {
   mountControls(colors);
   const picker = $('#colorPicker');
   const hue = $('#hue');
-  const palette = $('mx-palette');
+  const palette = $('#colorPalette');
   palette.oninput = () => hue.value = picker.value = palette.value + picker.value.slice(7);
   picker.oninput = () => hue.value = palette.value = picker.value;
   hue.oninput = () => picker.value = palette.value = hue.value;
@@ -92,7 +95,6 @@ function initCommon() {
 }
 const searchPanel = $('#searchPanel');
 const query = $('#searchPanel input');
-$('#searchPanel .mx-icon-btn').onclick = () => searchPanel.close();
 function showMatches(input, matches) {
   const term = input.value.trim().toLowerCase();
   matches.replaceChildren();
@@ -118,16 +120,45 @@ quick.oninput = () => showMatches(quick,$('#quickResults'));
 $('#quickSearch').addEventListener('mx-search', () => $('#quickResults button')?.click());
 
 function options(id, labels, current) {
+  const menu = $(id);
   for (const [value, text] of labels) {
     const button = document.createElement('button');
     button.setAttribute('role','menuitemradio');
     button.setAttribute('aria-checked',value === current);
     button.value = value;
     button.textContent = text;
-    $(id).append(button);
+    menu.append(button);
   }
 }
 options('#categories', [['all','全部分类'],['Core','Core'],['Content','Content'],['Layout','Layout']], 'all');
+const navPreview = $('#navPreview');
+$('#navDisplay').onchange = ({target}) => {
+  navPreview.classList.toggle('mx-floating',target.value === 'floating');
+  navPreview.dataset.display = target.value;
+};
+$('#photoPath').onclick = ({target,currentTarget}) => {
+  if (!target.matches('button')) return;
+  currentTarget.querySelector('[aria-current]').removeAttribute('aria-current');
+  target.setAttribute('aria-current','location');
+  $('#currentFolder').value = target.textContent;
+};
+const panel = $('#os4Panel');
+const seedPalette = $('#seedPalette');
+seedPalette.oninput = () => Miuix.setSeed(seedPalette.value);
+$('#resetSeed').onclick = () => {
+  Miuix.setSeed(null);
+  const selected = seedPalette.querySelector(':checked');
+  if (selected) selected.checked = false;
+};
+$('#resetSeed').onclick();
+options('#shadows', [['none','无'],['low','低'],['regular','常规'],['high','高'],['extra-high','极高'],['float','悬浮']], 'regular');
+$('[data-mx-open=shadows]').onchange = e => panel.dataset.shadow = e.target.value;
+function light() {
+  Miuix.setTilt(panel,$('#roll').valueAsNumber,$('#pitch').valueAsNumber);
+}
+$('#roll').oninput = $('#pitch').oninput = light;
+$('#refraction').onchange = e => panel.dataset.shading = e.target.checked ? 'on' : 'off';
+$('#glassScene + .mx-nav-group').onchange = e => panel.dataset.glass = e.target.value;
 $('#glassStyle').onchange = e => $('#lens').dataset.glass = e.target.value;
 $('#glassMaterial').onchange = e => $('#lens').dataset.material = e.target.value === 'auto' ? '' : e.target.value;
 
@@ -221,7 +252,14 @@ $('#prev').onclick = () => { page--; showSymbols(); };
 $('#next').onclick = () => { page++; showSymbols(); };
 $('#filters').onchange = showCategory;
 showCategory();
-// Warm the common tab only after first paint and with idle time to spare.
-requestAnimationFrame(() => window.requestIdleCallback?.(idle => {
-  if (idle.timeRemaining() >= 8) initCommon();
-}));
+// Prepare one hidden group at a time after first paint. Clicks can still initialize it first.
+const warmups = [initCommon, initMaterials, () => mountControls(intervalControls), () => mountControls(timeControls)];
+function scheduleWarmup() {
+  const run = () => {
+    warmups.shift()();
+    if (warmups.length) scheduleWarmup();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, {timeout: 350});
+  else setTimeout(run, 50);
+}
+requestAnimationFrame(scheduleWarmup);

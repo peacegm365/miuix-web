@@ -13,7 +13,7 @@
 
 ## 演示
 
-下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质和图标四个分类。「通用」展示通知设置、亮度调节、排序、进度、搜索、导航刷新和颜色选择。「控件 → 更多设置」或「更多选项 → 设置」打开全屏二级页面，继续点「底部栏」可进入下一级。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
+下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质、OS4 和图标五个分类。「OS4」可调整玻璃面板的光源、阴影与折射，试用主题色，并体验展开、替换和下滑返回。其他分类同样使用 OS4 样式。「通用」展示通知设置、亮度调节、排序、进度、搜索、导航刷新和颜色选择。「控件 → 更多设置」或「更多选项 → 设置」打开全屏二级页面，继续点「底部栏」可进入下一级。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
 
 ## 模块
 
@@ -26,35 +26,35 @@
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
 | `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏只载入页面使用的图标，打开「图标」时再载入完整的 `symbols.js` |
 
-### OS4 控件移植情况
+### OS4 控件对应表
 
-按上游 `miuix-glass` 公开的 `Glass*` 组件函数名统计，合并重载，不含修饰符、状态对象和内部渲染函数。共 **23 项**，均已有可用的主要交互或展示形式。「可用」不表示所有参数、手势和渲染细节都与原生一致。
+按上游 `miuix-glass` 公开的 `Glass*` 组件函数名统计，合并重载，不含修饰符、状态对象和内部渲染函数。共 **23 项**，下表列出对应的 DOM 入口。数字仅代表 `miuix-glass` 的公开组件，不是整套库的完成率。移植以功能为单位，不包含 OS3 专用控件、主题或兼容模式。
 
-| 上游组件 | 状态 | WebUI 入口与范围 |
-| --- | --- | --- |
-| `GlassCard` | 可用 | `.mx-card.mx-glass` 玻璃卡片 |
-| `GlassIconButton` | 可用 | `.mx-icon-btn.mx-glass` 图标按钮 |
-| `GlassFloatingActionButton` | 可用 | `.mx-fab.mx-glass` 悬浮按钮 |
-| `GlassFloatingToolbar` | 可用 | `.mx-tools.mx-glass` 悬浮工具栏 |
-| `GlassTextField` | 可用 | `.mx-field.mx-glass` 输入框、浮动标签和焦点反馈 |
-| `GlassSegmentedTabRow` | 可用 | `.mx-tabs` 共享胶囊指示器，支持拖动 |
-| `GlassTabRow` | 可用 | `.mx-tabs.mx-scroll` 内放 `.mx-glass` 标签，支持 `.mx-neutral` |
-| `GlassScrollableTabRow` | 可用 | `.mx-tabs.mx-scroll` 内容超宽时横向滚动 |
-| `GlassActionBar` | 可用 | `.mx-action-bar.mx-glass` 底部操作栏，按下时短暂高亮，不保留选中状态 |
-| `GlassNavigationBar` | 可用 | `.mx-nav` 悬浮导航、拖动和边界挤压 |
-| `GlassDropdownPreference` | 可用 | `.mx-row[data-mx-open]` 配合 `.mx-value` 显示选项 |
-| `GlassDropdownPopup` | 可用 | `.mx-menu` 从设置行的值展开，长列表可滚动 |
-| `GlassTransformPopup` | 可用 | 按钮 `[data-mx-open]` 变形为 `.mx-menu` |
-| `GlassSecondaryPopup` | 可用 | 菜单项 `[data-mx-open]` 从原行展开，保留标题和返回交互 |
-| `GlassPopupItem` | 可用 | `.mx-menu button` 支持图标、摘要、单选和勾选 |
-| `GlassTopAppBar` | 可用 | `.mx-top-bar` 配合 `.mx-large-title`，滚动切换标题、渐变模糊与圆形玻璃按钮 |
-| `GlassNavigationRail` | 可用 | `.mx-rail` 中的 `button[aria-expanded]` 切换展开状态，`[role=group]` 放副导航 |
-| `GlassPopup` | 可用 | `Miuix.openMenu(trigger, menu, DOMRect)` 支持视口矩形锚点；默认按触发元素定位 |
-| `GlassIconDropdownMenu` | 可用 | `.mx-icon-btn[data-mx-open]` 支持级联、禁用和选后收起策略，使用 DOM 声明菜单 |
-| `GlassDialog` | 可用 | `dialog.mx-dialog.mx-glass` 底部滑入或居中缩放，支持遮罩关闭和焦点恢复 |
-| `GlassDialogButton` | 可用 | `.mx-dialog-btn` 普通按钮，搭配 `.mx-primary` 或 `.mx-danger` 表示主要或危险操作 |
-| `GlassBottomSheet` | 可用 | `dialog.mx-sheet.mx-glass`；手柄拖动、回弹和滑动关闭需加载 `miuix-controls.js` |
-| `GlassSearchOverlay` | 可用 | `dialog.mx-search-overlay.mx-glass` 全屏搜索，顶部放 `.mx-search` 和关闭按钮，结果由应用提供 |
+| 上游组件 | WebUI 入口与范围 |
+| --- | --- |
+| `GlassCard` | `.mx-card.mx-glass` 使用 20px 圆角和明暗半透明填充，默认不重复模糊下层玻璃 |
+| `GlassIconButton` | `.mx-icon-btn.mx-glass` 图标按钮 |
+| `GlassFloatingActionButton` | `.mx-fab.mx-glass` 悬浮按钮 |
+| `GlassFloatingToolbar` | `.mx-tools.mx-glass` 悬浮工具栏 |
+| `GlassTextField` | `.mx-field.mx-glass` 输入框、浮动标签和焦点反馈 |
+| `GlassSegmentedTabRow` | `.mx-tabs` 共享胶囊指示器，支持拖动 |
+| `GlassTabRow` | `.mx-tabs.mx-scroll` 内放 `.mx-glass` 标签，支持 `.mx-neutral` |
+| `GlassScrollableTabRow` | `.mx-tabs.mx-scroll` 内容超宽时横向滚动 |
+| `GlassActionBar` | `.mx-action-bar.mx-glass` 底部操作栏，按下时短暂高亮，不保留选中状态 |
+| `GlassNavigationBar` | `.mx-nav` 悬浮导航、拖动和边界挤压；用 `.mx-nav-group` 包裹导航和尾部 `.mx-icon-btn` |
+| `GlassDropdownPreference` | `.mx-row[data-mx-open]` 配合 `.mx-value` 显示选项 |
+| `GlassDropdownPopup` | `.mx-menu` 从设置行的值展开，长列表可滚动 |
+| `GlassTransformPopup` | 按钮 `[data-mx-open]` 变形为 `.mx-menu` |
+| `GlassSecondaryPopup` | 菜单项 `[data-mx-open]` 从原行展开，保留标题和返回交互 |
+| `GlassPopupItem` | `.mx-menu button` 支持图标、摘要、单选和勾选 |
+| `GlassTopAppBar` | `.mx-top-bar` 配合 `.mx-large-title`，滚动切换标题、渐变模糊与圆形玻璃按钮 |
+| `GlassNavigationRail` | `.mx-rail` 由 44px 横向文字胶囊展开为 250px 图标侧栏，`button[aria-expanded]` 控制展开，`[role=group]` 放副导航 |
+| `GlassPopup` | `Miuix.openMenu(trigger, menu, DOMRect)` 支持视口矩形锚点；默认按触发元素定位 |
+| `GlassIconDropdownMenu` | `.mx-icon-btn[data-mx-open]` 支持级联、禁用和选后收起策略，使用 DOM 声明菜单 |
+| `GlassDialog` | `dialog.mx-dialog.mx-glass` 底部滑入或居中缩放，支持遮罩关闭和焦点恢复 |
+| `GlassDialogButton` | `.mx-dialog-btn` 普通按钮，搭配 `.mx-primary` 或 `.mx-danger` 表示主要或危险操作 |
+| `GlassBottomSheet` | `dialog.mx-sheet.mx-glass`；手柄拖动、回弹和滑动关闭需加载 `miuix-controls.js` |
+| `GlassSearchOverlay` | `dialog.mx-search-overlay.mx-glass` 全屏搜索，顶部放 `.mx-search` 和关闭按钮，结果由应用提供 |
 
 ### 通用与设置组件
 
@@ -80,22 +80,22 @@
 
 ### 扩展交互与移植边界
 
-「通用」页包含以下可操作示例。除滑块标记、分组菜单、选择对话框和颜色通道外，交互扩展需加载 `miuix-controls.js`。
+以下交互分布在「控件」「通用」和「OS4」中。滚轮、手势、滚动与导航扩展需加载 `miuix-controls.js`。
 
 | 组件 | 用法 |
 | --- | --- |
 | GlassCard / PressFeedback | `button.mx-card.mx-glass` 加 `data-press="sink"` 或 `tilt`。加 `data-longpress` 后监听 `longpress`，长按不重复触发普通点击。 |
-| NumberPicker | `<mx-wheel min="0" max="23" digits="2" rows="3" wrap></mx-wheel>`；`rows` 是不小于 3 的奇数，默认 5。`wrap` 可循环，`labels="低\|中\|高"` 按数值顺序替换显示文字，`disabled` 禁用。支持方向键、Home、End、PageUp 和 PageDown。 |
+| NumberPicker | `<mx-wheel min="0" max="23" digits="2" rows="3" wrap></mx-wheel>`；`rows` 是不小于 3 的奇数，默认 5，`item-height` 为每项高度（px，默认 42）。`wrap` 可循环，`labels="低\|中\|高"` 按数值顺序替换显示文字，`disabled` 禁用。支持方向键、Home、End、PageUp 和 PageDown。 |
 | Slider / RangeSliderPreference | 在单滑块或 `.mx-dual` 容器上设置 `data-mx-points="25,50,75"` 可显示标记，拖动接近标记时吸附。`data-mx-magnet` 为量程比例，默认 `0.02`，设 `0` 关闭吸附。键盘仍按 `step` 调整。 |
 | DropdownEntry / SpinnerPreference | `.mx-menu` 中用 `role="group"` 包裹各组 `menuitemradio`，各组独立单选。菜单可统一指定 `data-mx-dismiss="none"`，单项可覆盖。用 `.mx-label` 标注主标题以排除摘要。`dialog` 的 `form[method=dialog]` 内用 `.mx-choices` 包裹带 `value` 和 `aria-pressed` 的选项按钮，取消放在组外。选择不同项时，触发按钮的 `value` 和 `.mx-value` 同步更新，并发出一次 `change`；取消不改变选择。 |
 | SearchBar / InputField | `.mx-search-bar` 下放 `.mx-search` 输入区和初始隐藏的 `.mx-results`；焦点进入展开，离开或 Esc 收起。监听 `expandedchange` 和 `mx-search`，`event.detail` 分别为展开状态和回车时的查询文字。结果由应用提供。 |
-| VerticalScrollBar / HorizontalScrollBar | `<mx-scrollbar>` 内放一个滚动容器，纵向给外层设置 `max-height`，横向给外层加 `horizontal` 并让内容超宽。滑块随滚动更新，支持拖动和空闲淡出。直接用 `.mx-scroll` 则保留浏览器滚动条。 |
-| PullToRefresh | 除 `refresh` 外可监听 `pullprogress` 获取 0 到 1 的进度。调用 `done()` 后短暂显示完成状态。 |
+| VerticalScrollBar / HorizontalScrollBar | `<mx-scrollbar>` 内放一个滚动容器，纵向给外层设置 `max-height`，横向给外层加 `horizontal` 并让内容超宽。滑块随滚动更新，支持拖动和空闲淡出。`persistent` 保持可见，`passive` 禁用拖动。直接用 `.mx-scroll` 则保留浏览器滚动条。 |
+| PullToRefresh | `threshold` 指触发所需下拉距离（默认 112px），`disabled` 停用。除 `refresh` 外可监听 `pullprogress` 获取 0 到 1 的进度。调用 `done()` 后短暂显示完成状态。 |
 | Scaffold / NavDisplay | `.mx-scaffold` 的三个子项分别放标题、正文、底部导航。`mx-stack` 或页面的 `data-transition` 可选 `modal`、`expand`、`none`；默认横向滑入并带下层视差。`expand` 从 `data-go` 按钮的矩形展开。导航、侧栏和标签单选项可用 `aria-controls` 指向页面 `id`；`data-go` 仍使用 `data-page` 值。可调用 `push(name)` / `back()`，监听 `navigate` 获取当前页名。栈默认只管理组件内页面，`browser-history` 可选接入浏览器历史。 |
 | MiuixWindow / CaptionBar | `dialog.mx-window` 配 `.mx-caption` 和 `[data-window=minimize]`、`maximize`、`close`。用 `[data-mx-open]` 打开非模态浮窗。拖动标题栏移动，拖动角落缩放；操作只影响网页内的浮窗。 |
 | 独立颜色通道 | 加载 `miuix-color.js`。例如 `<mx-color space="HSV" channel="H" value="#005ebb"></mx-color>`。HSV、OkHsv 支持 H/S/V，OkLab 支持 L/a/b，OkLch 支持 L/C/H，透明度统一为 `alpha`。可用 `no-preview` 隐藏预览及空间切换，`no-alpha` 隐藏透明度。 |
 
-按上游 `0.9.5-rc07` 公开组件的用途对应到 Web，不以同名函数数量衡量。旧版顶部栏、标签、非悬浮导航和弹窗外观不重复实现；排版、分隔线、普通按钮、基础表单等直接使用 HTML 和 CSS。系统窗口后端、原生预测返回、系统取色、震动、GPU 着色器以及 Compose 专有的布局和状态接口不作为独立 Web 组件。页面手势、玻璃折射与转场是浏览器近似实现，不保证参数或逐帧效果完全一致。
+**移植边界**：`miuix-core`、`miuix-ui` 和 `miuix-preference` 使用 HTML 表单、CSS 布局与 DOM 事件；`miuix-nav` 使用已挂载的页面节点和可选的 History API，不实现 Compose 生命周期、ViewModel、进程恢复或系统预测返回。`miuix-blur`、`miuix-squircle`、`miuix-material` 使用浏览器滤镜、圆角和图层近似，不能执行原生 RuntimeShader、采样系统窗口或复现每个像素。没有自动读取传感器、系统壁纸颜色或触发震动。弹窗、搜索、页面和菜单内容由应用提供。
 
 ## 快速开始
 
@@ -126,6 +126,10 @@
 
 将以下示例放在 `.miuix` 容器内。`data-mode="auto"` 跟随系统主题；脚本加载后可调用 `Miuix.setTheme('light')`、`Miuix.setTheme('dark')` 或 `Miuix.setTheme('auto')` 切换。
 
+加载 `miuix-color.js` 后，`Miuix.setSeed('#6750a4', root)` 为指定 `.miuix` 容器设置主题色（省略 `root` 时使用首个容器），`Miuix.setSeed(null, root)` 还原。使用 OkLch 生成明暗色阶，不等同于 Android Monet/HCT。`<mx-palette rows="3" hue-columns="8" no-gray></mx-palette>` 表示三行、八个色相、无灰度列。默认 7 行、12 个色相加灰度列，单行模式使用满亮度。监听 `input` 读取 `.value`。
+
+`TextStyles` 可用 `.mx-title1` 到 `.mx-title4`、`.mx-headline1/2`、`.mx-body1/2`、`.mx-footnote1/2`、`.mx-text-main`、`.mx-text-subtitle`、`.mx-text-button` 和 `.mx-paragraph`。例如 `.mx-body2` 为 14px。原生标题和按钮仍保留各自的语义。
+
 ### 设置项
 
 ```html
@@ -141,7 +145,7 @@
 </div>
 ```
 
-滑块由 `input` 事件更新。脚本直接修改数值后调用 `Miuix.updateSlider(input)`。
+行内按 DOM 顺序放前置图标、`.mx-grow` 标题、末尾操作和可选的 `.mx-row-bottom` 整行内容。复选框和单选框可放在标题前后，`data-hold` 保留按下底色。滑块由 `input` 事件更新。脚本直接修改数值后调用 `Miuix.updateSlider(input)`。
 
 ### 设置入口与全屏二级页面
 
@@ -167,6 +171,13 @@
 
 默认从侧边滑入，支持从起始边缘滑动返回和 Esc。`browser-history` 让浏览器后退、前进与页面栈同步，不改变 URL，返回操作在 `popstate` 时生效。只在一个主栈上启用；已有路由器或只需卡片内导航时省略。WebView 的系统返回键需宿主将返回操作交给浏览器历史。
 
+栈的直接子页面使用唯一名称，一个节点只保留一份状态。`push(name, source)` 进入新页，已有页面则退回该页；`replace(name)` 用不在栈内的页面替换栈顶；`back()` 退一级；`popUntil(name)` 或 `popUntil(key => …)` 退至匹配页面，未匹配会保留根页。HTML 分别用 `data-go="名称"`、`data-replace="名称"`、`data-back`、`data-back="名称"`。只在主栈使用 `browser-history`，不要和其他路由器交错写入历史。
+
+- `data-pop-transition` 单独指定返回转场。`data-duration` 指定转场毫秒数。`data-dim` 为 0–1 的遮罩强度，`--mx-backdrop` 和 `--mx-nav-radius` 控制全屏栈底色和转场圆角，栈加 `data-block-input` 可在动画中阻止指针点击。
+- `data-swipe="right"` 或 `left` 从相应的起始边缘向指定方向滑动；默认随文字方向。`up` / `down` 仅从 `.mx-swipe-handle` 开始，避免拦截正文滚动。`modal` 默认不接受手势，`data-swipe="none"` 可禁用。慢拖到一半或快速滑动（每秒至少一页）提交，反向快滑取消。
+- 平级分页使用 `<mx-pager>`，直接子项各有一个 `id`。让 `.mx-tabs`、`.mx-nav` 或 `.mx-rail` 中的单选框通过 `aria-controls` 指向对应 `id`。点选切页、横滑吸附后同步选中项，不创建历史记录。见「控件 → 分段导航」。
+- 给滚动容器加 `data-overscroll="vertical"` 或 `horizontal`，触屏从边界向外拉时回弹，`overscroll` 事件的 `detail` 是偏移像素值。正常滚动仍交给浏览器。
+
 ### 多行输入与反馈
 
 `.mx-field.mx-glass` 支持 `input` 和 `textarea`，浮动标签紧跟输入元素，可选前置图标和尾部清除按钮。清除后触发 `input` 并恢复焦点。富提示框通过原生 Popover API 打开，优先出现在按钮下方，空间不足时翻转；点击外部或按 Esc 收起。
@@ -184,7 +195,7 @@
 </div>
 ```
 
-`Miuix.snackbar(message, root, options)` 在同一 `.miuix` 容器底部堆叠消息，最新一条在下方。每条独立计时，横向滑过一半宽度即可关闭。`duration` 以毫秒计，默认 4000，`Infinity` 表示不自动消失。操作与关闭按钮均可省略。
+`Miuix.snackbar(message, root, options)` 在同一 `.miuix` 容器底部堆叠消息，最新一条在下方。每条独立计时，横向滑过一半宽度即可关闭。`duration` 以毫秒计，默认 4000，`Infinity` 表示不自动消失。操作与关闭按钮均可省略。传入 `swipe:false` 可关闭滑动移除。返回对象的 `dismiss()` 可主动收起，`result` 是解析为 `action` 或 `dismissed` 的 Promise。
 
 ```js
 Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
@@ -205,7 +216,7 @@ Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
 <h1 class="mx-large-title">相册</h1>
 ```
 
-放在页面或 `.mx-scroll` 滚动容器顶部，大标题紧跟标题栏。滚动时大标题逐渐失焦，居中的小标题和圆形按钮浮现。顶部使用一层背景模糊，在标题栏下沿衰减至零。下方 18px 只保留渐淡的主题底色，不模糊正文。动态插入后调用 `Miuix.init(父容器)`。
+放在页面或 `.mx-scroll` 滚动容器顶部，大标题紧跟标题栏。滚动时大标题逐渐失焦，居中的小标题和圆形按钮浮现。顶部使用一层背景模糊，在标题栏下沿衰减至零。下方 18px 只保留渐淡的主题底色，不模糊正文。即使不足一屏也保留一个标题高度的折叠距离。省略大标题时直接显示紧凑标题，`small` 放副标题。`.mx-top-start`、`.mx-top-actions` 和 `.mx-top-bottom` 分别放前置操作、尾部操作和第二行内容。在前两组同级放带 `.mx-alternate` 的替代组，用标题栏的 `data-alternate` 切换。动态插入后调用 `Miuix.init(父容器)`。
 
 ### 玻璃分段导航
 
@@ -217,6 +228,21 @@ Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
 ```
 
 轨道高 40px，内边距 3px，分段间距 8px。共享胶囊指示器可点击、左右拖动或用方向键切换；松手后通过原生 `change` 事件读取 `event.target.value`。`mx-nav` 采用相同结构，适合图标加短标题的 54px 悬浮导航。动态插入后调用 `Miuix.init(父容器)`。独立标签采用 `.mx-tabs.mx-scroll`，给每个 `label` 加 `.mx-glass`。
+
+### 导航显示与路径选择
+
+「OS4 → 底部导航」用 `TabRowWithContour` 切换导航外观。轮廓标签沿用上面的单选结构，容器改为 `class="mx-tabs mx-scroll mx-contour"`，标签不加玻璃。轨道高 45px，选中块 200ms 滑动，空间不足可横向滚动。动态插入后调用 `Miuix.init(父容器)`。
+
+```html
+<nav class="mx-navigation" data-display="selected" aria-label="图库">
+  <label><input type="radio" name="galleryTab" checked><mx-symbol name="Image"></mx-symbol><span class="mx-label">照片</span></label>
+  <label><input type="radio" name="galleryTab"><mx-symbol name="Folder"></mx-symbol><span class="mx-label">相册</span></label>
+</nav>
+```
+
+- `NavigationBar` 默认显示图标和文字。`data-display="icons"` 仅显示图标，`selected` 仅显示选中项的文字。加 `.mx-floating` 切换为 `FloatingNavigationBar` 悬浮图标布局。保留 `.mx-label` 作为可访问名称，角标用 `.mx-badged` 包裹图标和 `.mx-badge`。
+- `input` 支持 `disabled` 和方向键。用 `aria-controls` 指向 `<mx-pager>` 或 `<mx-stack>` 子页的 `id` 即可联动（需加载 `miuix-controls.js`）。
+- `BreadcrumbBar` 使用 `<nav class="mx-crumbs">`，每段为一个按钮或链接。应用将 `aria-current="location"` 移到选中的路径段即可保留完整路径并使该段居中，靠近两端时滚到边界。见 [路径导航](index.html#photoPath)。
 
 ### 底部操作栏
 
@@ -263,6 +289,8 @@ Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
 </button>
 ```
 
+菜单支持方向键、Home、End、Tab 和 Esc；`--mx-menu-min`、`--mx-menu-max`、`--mx-menu-height` 分别控制最小宽度、最大宽度和高度上限。支持 Popover API 时，原生模态对话框内的菜单显示在对话框之上。菜单和模态框触发器、侧栏都可监听 `expandedchange`，`event.detail` 为布尔值。
+
 ### 玻璃对话框
 
 用 `data-mx-open` 关联原生 `<dialog>`。菜单内触发时先收起菜单，关闭后焦点回到原按钮。仅在确认时提交表单；取消、点击遮罩或按 Esc 不提交。
@@ -285,6 +313,10 @@ Miuix.snackbar('有新通知', document.querySelector('.miuix'), {
 
 窗口宽度至少 840px 且高度至少 480px 时居中显示，否则距底部安全区 12px。转场用 CSS 近似官方弹簧曲线，进出动画取决于浏览器对 `@starting-style` 和离散过渡的支持。
 
+用 `data-placement="center"` 或 `bottom` 强制指定对话框位置。对话框和底部面板支持 `data-dim="off"` 关闭遮罩底色、`closedby="none"` 禁止手势及外部关闭；内部按钮加 `data-mx-close` 主动关闭。`--mx-dialog-width`、`--mx-sheet-width` 控制各自最大宽度。
+
+`dialog.mx-sheet.mx-glass` 可加 `data-nested-scroll`，内容已在顶部时下拉关闭；滚轮及输入控件保留原手势。直接子元素 `.mx-sheet-header` 固定在面板顶部，可内置标题、操作和额外内容，组合 `.mx-progressive-blur` 使用渐变模糊。见「OS4 → 玻璃面板」。`dialog.mx-search-overlay` 可用 `data-threshold` 设置搜索栏切换到玻璃效果的滚动距离（px），回车触发 `mx-search`。
+
 ### 可变符号
 
 `symbols.js` 提供原库 **920** 个轮廓：Core 176、Content 714、Layout 30。`miuix-symbol.js` 按需解码、插值后生成 SVG。字重范围 150–700，默认 330。图标页可按名称和分类过滤，点击后选择示例代码。
@@ -302,6 +334,11 @@ JS 可直接使用 `Miuix.symbol('Search', 430)` 取得 SVG 节点；图标按�
 ```html
 <div class="mx-card mx-pad mx-glass mx-squircle" data-glass="TintBlue" data-material="PuredThinGlassLight">玻璃卡片</div>
 ```
+
+- `.mx-panel.mx-glass` 为独立玻璃面板，`.mx-press` 依短边长度缩放。`data-shadow` 可选 `none`、`low`、`regular`、`high`、`extra-high`、`float`。`.mx-popup-surface`、`.mx-dialog-surface`、`.mx-sheet-surface` 配合 `.mx-glass` 只提供表面样式，不负责打开或关闭。
+- `.mx-panel.mx-glass` 和显式 `data-glass` 面板在远离视口时暂停背景采样，尺寸、圆角与折射参数相同的面板共用 SVG 滤镜。同一容器内多块面板一起滚动时暂用材质底色、纹理和边缘高光，停止后恢复实时模糊与折射。
+- 面板加 `.mx-edge` 后可调用 `Miuix.setTilt(panel, roll, pitch)` 调整边缘光源，两个参数是应用提供的数值偏移量。`data-shading="off"` 关闭 SVG 位移；不支持时保留普通模糊。`Miuix.glass(element)` 可在改变圆角后重算折射。
+- `.mx-texture` 添加噪点，`--mx-noise` 控制强度；`.mx-progressive-blur` 用 `--mx-blur-direction` 指定渐变方向。`.mx-squircle` 在浏览器支持 `corner-shape` 时使用连续圆角，否则回落到普通圆角。
 
 `import_assets.py` 仅用于开发时从同级 `miuix-0.9.5-rc07` 重新提取数据；运行页面不需要 Python 或 Kotlin 源码。
 
