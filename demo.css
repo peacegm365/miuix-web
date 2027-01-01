@@ -54,6 +54,15 @@ main .mx-card.mx-glass:not([data-glass],[data-material]) { box-shadow: 0 4px 14p
 [data-kind=materials] .mx-row .mx-value { overflow-wrap: anywhere; font-size: 14px; text-align: end; }
 [data-kind=materials] .mx-row > :first-child { flex: none; }
 .scene { margin-top: 24px; padding: 48px 20px; border-radius: 28px; background: linear-gradient(135deg, var(--mx-muted) 50%, var(--mx-line) 50%); }
+#bgEffectPreview { display: grid; gap: 12px; }
+[data-page=bgAbout] mx-bg-effect { padding-top: calc(144px + env(safe-area-inset-top)); text-align: center; }
+[data-page=bgAbout] .mx-summary { display: block; font-size: 14px; }
+[data-page=bgAbout] .mx-top-bar { position: absolute; inset: 0 0 auto; padding-inline: 12px; background: transparent; backdrop-filter: none; }
+[data-page=bgAbout] .mx-top-bar strong { grid-area: 1/2; opacity: 0; transition: opacity .2s; }
+[data-page=bgAbout].collapsed .mx-top-bar strong { opacity: 1; }
+#bgScroll { position: absolute; inset: 0; }
+#bgScroll .settings-page { min-height: 100%; padding-top: calc(60px + env(safe-area-inset-top)); }
+#bgSpacer { display: block; border: 0; background: transparent; width: 100%; height: 280px; }
 #lens { max-width: 380px; margin: auto; padding: 8px 20px 26px; }
 #lens .mx-row { padding-inline: 0; }
 #styles button, #materials button { overflow-wrap: anywhere; font-size: 14px; }

@@ -25,6 +25,12 @@ mount(document.querySelector('#app'), MiuixTheme({controller, content: () =>
 - `ColorPicker({color: '#3482ff', colorSpace: Miuix.ColorSpace.OKLCH, onColorChanged})` 的回调接收颜色字符串。`ColorPalette` 使用同名回调。两者都需要颜色模块和适配层；只用 `Miuix.toHsv('#3482ff').toColor(0.5)` 转换颜色无需适配层。
 - 不要混用颜色单位。`Hsv` 的 S/V 是百分数，`OkHsv` 的 H/S/V 为 0–1；`HsvHueSlider` 的 `currentHue` 是角度，`onHueChanged` 返回 0–1。`Transforms` 采用上游的 Lab 转换约定，已有 `Miuix.color` 采用 CSS 色彩转换约定。
 
+## 彩色流光背景
+
+加载 `miuix-background.js`，再加载 `miuix-compose.js`。使用 `Miuix.BgEffectBackground({dynamicBackground:true, isFullSize:true, height:320, content})` 或 `<mx-bg-effect dynamic full-size>`。用 `bg.dynamicBackground` 控制播放，`bg.alpha` 可绑定滚动进度函数，`bg.effectBackground = false` 只关流光。没有可用的 WebGL 2 时内容仍显示。预设自动跟随窗口尺寸和明暗主题，不引入 OS3。
+
+如需前景模糊文字，创建 `const backdrop = Miuix.rememberLayerBackdrop()`，背景传 `bgModifier: Miuix.Modifier.layerBackdrop(backdrop)`，内部纯文本传 `modifier: Miuix.Modifier.textureBlur({backdrop, contentBlendMode:'DstIn', blurRadius:100})`。只采样同一容器的背景画布。修改模糊参数后调用 `bg.refresh()`。
+
 ## 图标
 
 先加载 `symbols.js`，再加载 `miuix-symbol.js`。名称区分大小写，动态名称用 `Object.hasOwn(Miuix.symbols, name)` 核对，未知名称会抛错。用 `font-size` 调尺寸，`weight` 范围 150–700，默认 330。

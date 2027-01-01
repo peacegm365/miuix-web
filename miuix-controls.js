@@ -277,6 +277,7 @@
   // NavSettleEasing(response=.8, damping=.95), sampled every 25 ms over 500 ms.
   const navCurve = 'linear(0,.0603,.1897,.338,.4794,.6023,.7032,.7829,.844,.8897,.9232,.9474,.9645,.9764,.9846,.9901,.9938,.9962,.9978,.9987,1)';
   const easing = 'cubic-bezier(.2,.8,.2,1)';
+  const pageKey = page => page.navKey ?? page.dataset.page;
   customElements.define('mx-stack', class extends HTMLElement {
     connectedCallback() {
       if (this.history) return;
@@ -374,7 +375,8 @@
     }
     restore(state) {
       const pages = [...this.children].filter(p => p.hasAttribute('data-page'));
-      const path = state?.mxPages?.map(name => pages.find(p => p.dataset.page === name));
+      const path = this.restorePages ? this.restorePages(state?.mxPages) :
+        state?.mxPages?.map(name => pages.find(p => p.dataset.page === name));
       const from = this.history.at(-1);
       this.history = path?.length && path.every(Boolean) ? path : [pages[0]];
       const progress = this.pendingBack || 0;
@@ -382,13 +384,14 @@
       if (from !== this.history.at(-1)) this.show(from,!!from && !this.history.includes(from),progress);
     }
     push(name, source) {
-      const page = [...this.children].find(p => p.dataset.page === name);
+      if (this.pendingBack != null) return false;
+      const page = this.createPage ? this.createPage(name,this.history) : [...this.children].find(p => p.dataset.page === name);
       const from = this.history.at(-1);
-      if (!page || page === from || this.pendingBack != null) return false;
+      if (!page || page === from) return false;
       const index = this.history.indexOf(page);
       if (this.browserHistory) {
         if (index >= 0) return this.goBack(this.history.length-1-index,0);
-        history.pushState({...history.state,mxPages:[...this.history.map(p => p.dataset.page),name]},'');
+        history.pushState({...history.state,mxPages:[...this.history.map(pageKey),name]},'');
       }
       if (index < 0) page.mxSource = source;
       else this.history.length = index;
@@ -397,11 +400,12 @@
       return true;
     }
     replace(name) {
-      const page = [...this.children].find(p => p.dataset.page === name);
-      if (!page || this.pendingBack != null || this.history.includes(page)) return false;
+      if (this.pendingBack != null) return false;
+      const page = this.createPage ? this.createPage(name,this.history.slice(0,-1)) : [...this.children].find(p => p.dataset.page === name);
+      if (!page || this.history.includes(page)) return false;
       const from = this.history.at(-1);
       const next = [...this.history.slice(0,-1),page];
-      if (this.browserHistory) history.replaceState({...history.state,mxPages:next.map(p => p.dataset.page)},'');
+      if (this.browserHistory) history.replaceState({...history.state,mxPages:next.map(pageKey)},'');
       page.mxSource = from.mxSource;
       this.history = next;
       this.show(from,false);
@@ -411,7 +415,7 @@
       if (this.history.length < 2 || this.pendingBack != null) return false;
       const match = typeof name === 'function' ? name : key => key === name;
       let index = this.history.length-1;
-      while (index && !match(this.history[index].dataset.page)) index--;
+      while (index && !match(pageKey(this.history[index]))) index--;
       if (index === this.history.length-1) return false;
       if (this.browserHistory) return this.goBack(this.history.length-1-index,0);
       const from = this.history.at(-1);
@@ -442,7 +446,11 @@
       const current = this.history.at(-1);
       const top = back ? from : current, under = back ? current : from;
       const motion = this.motion(top,back);
-      for (const page of this.children) page.hidden = page !== current;
+      for (const page of [...this.children]) {
+        page.hidden = page !== current;
+        if (this.createPage && page !== from && !this.history.includes(page)) page.remove();
+      }
+      const release = () => { if (this.createPage && from && !this.history.includes(from)) from.remove(); };
       if (from && motion !== 'none' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         from.hidden = false;
         from.inert = true;
@@ -476,8 +484,9 @@
           from.inert = false;
           top.style.zIndex = '';
           top.classList.remove('mx-moving');
+          release();
         });
-      }
+      } else release();
       if (back && top.mxSource && current.contains(top.mxSource)) top.mxSource.focus({preventScroll:true});
       else if (this.fullscreen && from) current.querySelector('.mx-top-bar [data-back]')?.focus({preventScroll:true});
       emit(this,'navigate',current.dataset.page);
@@ -583,7 +592,7 @@
     }
   }
   document.addEventListener('pointerdown', e => {
-    const card = e.target.closest('.mx-press,[data-press],[data-longpress],.mx-glass:is(.mx-icon-btn,.mx-btn,.mx-fab)');
+    const card = e.target.closest('.mx-press,[data-press],[data-longpress]');
     if (!card || !e.isPrimary || e.button || card.matches(':disabled,[aria-disabled=true]')) return;
     if (card.dataset.press === 'tilt') {
       const rect = card.getBoundingClientRect();

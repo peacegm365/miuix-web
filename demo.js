@@ -28,6 +28,7 @@ async function showCategory() {
     const glass = loadScript('glassPresets.js').then(() => loadScript('miuix-glass.js'));
     try {
       await Promise.all([glass, kind !== 'materials' && loadScript('miuix-color.js'),
+        kind === 'common' && loadScript('miuix-background.js'),
         kind === 'common' && loadScript('miuix-compose.js')]);
     } catch {
       if (selected.checked) {
@@ -77,9 +78,79 @@ function mountControls(template) {
   if (template.isConnected) template.replaceWith(template.content);
 }
 
+function initBackground() {
+  const {mount, BgEffectBackground, GlassCard, GlassBottomSheet, SliderPreference, SwitchPreference,
+    GlassDropdownPreference, Text, Modifier, BlurDefaults, rememberLayerBackdrop} = Miuix;
+  const supported = Miuix.isRuntimeShaderSupported();
+  const dynamic = supported && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // ColorBlendToken and the two logo stacks from the upstream foreground demo.
+  const blends = {
+    '无': [[],[]],
+    'Logo Blend': [[['#4a4a4acc','ColorBurn'],['#4f4f4f','LinearLight'],['#1af200','Lab']],
+      [['#a1a1a1e6','ColorDodge'],['#e6e6e64d','LinearLight'],['#1af500','Lab']]],
+    'Colored Thin': [[['#1c1c1c99','Overlay'],['#2b2b2b80','SoftLight']], [['#9c9c9c1a','ColorBurn'],['#7a7a7a33','PlusDarker']]],
+    'Colored Regular': [[['#3f3f3f80','Overlay'],['#e6e6e61c','PlusLighter']], [['#00000070','Overlay'],['#00000014','SrcOver']]],
+    'Colored Thick': [[['#bdbdbde6','Overlay'],['#2b2b2b99','ColorDodge'],['#9c9c9c33','SrcOver']],
+      [['#7a7a7a66','ColorBurn'],['#74747433','Overlay'],['#2b2b2b32','SrcOver']]],
+    'Pured Regular': [[['#0034f934','Overlay'],['#ffffffb3','HardLight']], [['#00000075','ColorBurn'],['#00000052','SrcOver']]],
+    'Overlay Thin': [[['#a9a9a94d','Luminosity'],['#9c9c9c1a','PlusDarker']]],
+    'Info Colored': [[['#9c27b0','ColorDodge'],['#ffffff0f','PlusLighter']]]
+  };
+  const names = Object.keys(blends);
+  const colors = (dark,index=1) => {
+    const [light,night=light] = blends[names[index]];
+    return (dark ? night : light).map(([color,mode]) => ({color,mode}));
+  };
+  const animationSwitch = bg => SwitchPreference({title:'动态背景',checked:dynamic,enabled:supported,
+    onCheckedChange:on => { bg.dynamicBackground = on; }});
+  const backdrop = rememberLayerBackdrop();
+  let selected = 1;
+  const settings = BlurDefaults.blurColors();
+  const blur = {backdrop,contentBlendMode:'DstIn',blurRadius:100,noiseCoefficient:BlurDefaults.NoiseCoefficient,
+    colors:dark => ({...settings,blendColors:colors(dark,selected)})};
+  const preview = BgEffectBackground({dynamicBackground:dynamic,isFullSize:true,height:280,cornerRadius:20,
+    bgModifier:Modifier.layerBackdrop(backdrop),modifier:{display:'grid',alignItems:'center'},
+    content:Text({text:'前景模糊\nMiuix Web',fontSize:32,fontWeight:900,textAlign:'center',modifier:Modifier.textureBlur(blur)})});
+  const slider = (title,target,key,min,max,digits=2) => SliderPreference({title,value:target[key],valueRange:[min,max],
+    valueText:n => Number(n.toFixed(digits)),onValueChange:n => { target[key] = n; preview.refresh(); }});
+  const controls = GlassBottomSheet({title:'前景模糊',content:GlassCard({content:[
+    GlassDropdownPreference({title:'混合模式',items:names,selectedIndex:selected,onSelectedIndexChange:i => { selected = i; preview.refresh(); }}),
+    slider('模糊半径',blur,'blurRadius',0,100,0),slider('噪声',blur,'noiseCoefficient',0,.1,4),
+    slider('亮度',settings,'brightness',-1,1),slider('对比度',settings,'contrast',0,3),slider('饱和度',settings,'saturation',0,3)
+  ]})});
+  mount($('#bgEffectPreview'),preview,GlassCard({content:[animationSwitch(preview),
+    Miuix.ArrowPreference({title:supported ? '前景模糊设置' : '当前浏览器不支持 WebGL 2',enabled:supported,onClick:() => controls.showModal()})]}));
+
+  const page = $('[data-page=bgAbout]');
+  const logo = rememberLayerBackdrop();
+  const name = Text({text:'Miuix Web',fontSize:35,fontWeight:700,textAlign:'center',modifier:Modifier.textureBlur({
+    backdrop:logo,contentBlendMode:'DstIn',blurRadius:100,colors:dark => ({blendColors:colors(dark)})})});
+  const version = Text({text:'v'+Miuix.version,className:'mx-summary'});
+  const about = BgEffectBackground({dynamicBackground:dynamic,isFullSize:true,modifier:Modifier.fillMaxSize(),
+    bgModifier:Modifier.layerBackdrop(logo),content:[name,version]});
+  const sheet = GlassBottomSheet({title:'背景效果',content:GlassCard({content:[animationSwitch(about),
+    SwitchPreference({title:'全屏背景',checked:true,onCheckedChange:on => { about.isFullSize = on; }})]})});
+  mount(document.body,controls,sheet);
+  page.prepend(about);
+  const scroller = $('#bgScroll'), spacer = $('#bgSpacer');
+  spacer.disabled = !supported;
+  spacer.onclick = () => sheet.showModal();
+  scroller.onscroll = () => {
+    const progress = Math.min(1,Math.max(0,scroller.scrollTop/spacer.offsetHeight));
+    for (const [el,start] of [[version,.05],[name,.2]]) {
+      const fade = Math.min(1,Math.max(0,(progress-start)/.15));
+      el.style.opacity = 1-fade;
+      el.style.scale = 1-.05*fade;
+    }
+    page.classList.toggle('collapsed',progress >= .45);
+    about.alpha = 1-progress;
+  };
+}
+
 function initCommon() {
   mountControls($('#commonOverlays'));
   const {GlassCard, SliderPreference, RangeSliderPreference} = Miuix;
+  initBackground();
   const brightness = {valueRange:[0,100], steps:99, showKeyPoints:true, keyPoints:[25,50,75]};
   Miuix.mount($('#brightnessSettings'),GlassCard({content:[
     SliderPreference({...brightness, title:'亮度', value:65, inputId:'brightness', valueText:n => `${n}%`}),

@@ -966,7 +966,7 @@
         item.setAttribute('aria-checked','true');
         const choice = trigger.closest('[data-choice]') || trigger;
         const selected = [...menu.querySelectorAll('[role=menuitemradio][aria-checked=true]')];
-        const text = selected.map(choiceTitle).join(' · ');
+        const text = selected.map(choiceTitle).filter(Boolean).join(menu.dataset.mxSeparator ?? ' · ');
         for (const owner of [trigger,entry.header || entry.copy]) {
           const label = owner?.querySelector('.mx-value') || (!owner?.hasAttribute('data-mx-hide-value') && owner?.querySelector('.mx-summary'));
           if (label) label.textContent = text;
@@ -1010,7 +1010,7 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc6', init, setTheme, snackbar, updateSlider, openMenu };
+  window.Miuix = { version: '1.0.0rc7', init, setTheme, snackbar, updateSlider, openMenu };
   // Deferred scripts run while interactive. Let glass and controls attach before measuring layout.
   if (document.readyState === 'loading' || (document.readyState === 'interactive' && document.currentScript?.defer && !document.currentScript.async)) {
     // Resolve the theme before deferred glass scripts build their materials.

@@ -46,7 +46,7 @@ mount(document.querySelector('#app'), NavDisplay({
 }));
 ```
 
-- 初始栈的每个字符串页名都要在 `content` 中注册。页面在构造时创建，返回后沿用原节点；不要把页面函数当作每次进入的回调。需要响应切页时用 `onNavigate`。
+- 初始栈的每个字符串页名都要在 `content` 中注册。页面在构造时创建，返回后沿用原节点；不要把页面函数当作每次进入的回调。需要同一路由的多个实例时，把 key 写成 `{type: 'detail', id: 1}` 这类对象，并通过 `content: ({entry}) => entry('detail', {content: key => ..., contentKey: key => key.id})` 注册；每个 `contentKey` 必须唯一。需要响应切页时用 `onNavigate`。
 - `push` 到栈中已有页会退回该页。替换栈顶用 `nav.replace(key)`，退回指定页用 `nav.popUntil(key => key === 'home')`。不要直接改 `nav.backStack`。
 - 只有接管浏览器历史的主栈才传 `browserHistory: true`。WebView 的系统返回需宿主配合，不等同于原生预测返回。
 

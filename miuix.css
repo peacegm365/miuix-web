@@ -96,7 +96,7 @@
   font: inherit;
   color: inherit;
 }
-.miuix :where(button, select, summary, label, input:not([type=text], [type=search])) { cursor: pointer; }
+.miuix :where(button, select, summary, label, input:not([type=text], [type=search])) { cursor: pointer; touch-action: manipulation; }
 .miuix :focus-visible { outline: 2px solid var(--mx-primary); outline-offset: 2px; }
 .miuix :disabled { cursor: default; opacity: .38; }
 .mx-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
@@ -292,6 +292,14 @@ button.mx-card { border: 0; text-align: start; width: 100%; transition: transfor
 .mx-field > textarea:has(+ span) { padding: 0; margin-block: 16px; }
 .mx-field > textarea:not(:placeholder-shown):has(+ span) { margin-block: 24px 8px; }
 .mx-field > textarea { resize: vertical; }
+.mx-field-preview { display: none; }
+.mx-field:has(> .mx-field-preview) > :is(input,textarea):not(:focus,:placeholder-shown) {
+  position: absolute; width: 1px; opacity: 0;
+}
+.mx-field > :is(input,textarea):not(:focus,:placeholder-shown) ~ .mx-field-preview {
+  display: block; width: 100%; min-width: 0; padding-block: 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.mx-field > :is(input,textarea):not(:focus,:placeholder-shown) + span + .mx-field-preview { padding-block: 24px 8px; }
 .mx-field > mx-symbol:first-child { width: 24px; justify-content: center; color: var(--mx-summary); }
 .mx-field > mx-symbol:first-child ~ :is(input,textarea) + span { inset-inline-start: 48px; }
 .mx-field:dir(rtl) > :is(input,textarea) + span { transform-origin: right top; }
@@ -661,6 +669,10 @@ body:has(:is(.mx-dialog, .mx-sheet, .mx-search-overlay)[open]) { overflow: hidde
 /* Layout, navigation and surfaces */
 mx-symbol { display: inline-flex; flex: none; font-size: 24px; vertical-align: middle; }
 .mx-surface { background: var(--mx-surface); color: var(--mx-text); }
+mx-bg-effect { display: block; position: relative; isolation: isolate; background: var(--mx-surface); }
+mx-bg-effect .mx-blur-text { display: block; white-space: pre; }
+mx-bg-effect .mx-blur-text[data-mx-masked] { -webkit-text-fill-color: transparent; color: transparent; }
+mx-bg-effect > .mx-bg-layer { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; z-index: -1; }
 .mx-scaffold { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: relative; min-height: 0; }
 .mx-scaffold > :is(.mx-fab,.mx-tools) { position: absolute; bottom: var(--mx-float-bottom,88px); inset-inline-end: 12px; z-index: 2; }
 .mx-scaffold > [data-position=start] { inset-inline: 12px auto; }
@@ -681,7 +693,7 @@ mx-symbol { display: inline-flex; flex: none; font-size: 24px; vertical-align: m
 /* Fade the blur inside the bar. Only the surface tint extends over the first row. */
 .mx-top-bar.mx-scrolled::before, .mx-top-bar.mx-scrolled::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--mx-surface); opacity: var(--mx-collapse);
+  background: var(--mx-band-brush,var(--mx-surface)); opacity: calc(var(--mx-collapse) * var(--mx-bar-alpha,1));
 }
 .mx-top-bar::before {
   mask-image: linear-gradient(black calc(100% - 26px), #000d calc(100% - 20px),
@@ -722,12 +734,12 @@ mx-symbol { display: inline-flex; flex: none; font-size: 24px; vertical-align: m
   transition: opacity .15s, transform .15s, filter .15s;
 }
 .mx-compact .mx-compact-title {
-  opacity: 1; transform: none; filter: none;
+  opacity: var(--mx-title-alpha,1); transform: none; filter: none;
   transition-duration: .3s; transition-timing-function: cubic-bezier(.16,.8,.3,1);
 }
 .mx-large-title { margin: 0; padding: 0 26px 4px; font-size: 32px; font-weight: 650; }
 .mx-top-bar + .mx-large-title {
-  opacity: calc(1 - var(--mx-title-fade,0)); filter: blur(calc(var(--mx-title-blur,8px) * var(--mx-title-fade,0)));
+  opacity: calc((1 - var(--mx-title-fade,0)) * var(--mx-title-alpha,1)); filter: blur(calc(var(--mx-title-blur,8px) * var(--mx-title-fade,0)));
 }
 @media (prefers-reduced-motion: reduce) {
   .mx-top-bar + .mx-large-title, .mx-compact-title { filter: none; transform: none; }
@@ -924,7 +936,8 @@ mx-stack[fullscreen] > [data-page]:not(:first-child) { touch-action: pan-y pinch
 .mx-sheet.mx-glass { width: min(100%,var(--mx-sheet-width,640px)); padding: 0 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; }
 .mx-sheet.mx-glass::backdrop { background: var(--mx-scrim,#0003); }
 :is(.mx-sheet,.mx-dialog).mx-glass[data-dim=off]::backdrop { background: transparent; }
-.mx-sheet.mx-glass > .mx-sheet-header { position: sticky; top: 0; z-index: 1; margin-inline: -12px; padding-inline: 12px; isolation: isolate; }
+.mx-sheet.mx-glass > .mx-sheet-header { position: sticky; top: 0; z-index: 1; margin-inline: calc(-1 * var(--mx-header-inset,12px)); padding-inline: var(--mx-header-inset,12px); isolation: isolate; }
+.mx-header-background { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .mx-sheet-header .mx-handle { cursor: grab; touch-action: none; }
 .mx-sheet-header .mx-bar { padding: 0; justify-content: space-between; gap: 4px; }
 .mx-sheet-header h2 { flex: 1; margin: 0; }

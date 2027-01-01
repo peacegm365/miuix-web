@@ -5,7 +5,16 @@
 
 基于 [Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc07` 的非官方 OS4 玻璃与通用控件移植版。使用原生 HTML、CSS 和 JavaScript，不依赖 Compose 或前端框架。
 
-> **1.0.0rc6 · 候选版**，版本独立于上游。下载：[GitHub Releases](https://github.com/peacegm365/miuix-web/releases/tag/v1.0.0rc6) · [GitLab Releases](https://gitlab.com/FengGuan/miuix-web/-/releases/v1.0.0rc6)。运行时用 `Miuix.version` 核对版本。
+> **1.0.0rc7 · 候选版**，版本独立于上游。下载：[GitHub Releases](https://github.com/peacegm365/miuix-web/releases/tag/v1.0.0rc7) · [GitLab Releases](https://gitlab.com/FengGuan/miuix-web/-/releases/v1.0.0rc7)。运行时用 `Miuix.version` 核对版本。
+
+## 1.0.0rc7 发布内容
+
+- 新增可选的[彩色流光背景](#彩色流光背景)，提供 `<mx-bg-effect>` 和 `Miuix.BgEffectBackground`。按手机、平板及明暗主题切换四色预设，支持暂停续播、全屏布局和滚动渐隐。
+- 演示页「通用 → 彩色流光」可预览前景模糊文字，切换八种混合预设，调节模糊半径、噪声、亮度、对比度及饱和度。流光使用 WebGL 2，不支持时保留底色和内容。
+- 修复滑块值文本、区间初值、选择控件、多组下拉菜单和搜索结果更新。补齐布局与底部面板插槽、浮窗回调、`GlassMotion` 和部分组件默认值。`NavDisplay` 支持通过唯一 `contentKey` 在同一栈中打开多个详情实例。
+- 同步更新 [miuix-web Skill](.claude/skills/miuix-web/SKILL.md) 与接入示例。仍不包含 OS3。
+
+**从 rc6 升级**：按[离线更新](#离线更新)整套替换运行库。只在使用流光时加载 `miuix-background.js`。使用 Compose 风格接口时，交互式开关和普通复选框要传 `onCheckedChange`，单选和三态控件要传 `onClick`；多组菜单如需选后立即收起，传 `collapseOnSelection: true`。
 
 ## 1.0.0rc6 发布内容
 
@@ -28,7 +37,7 @@
 
 ## 演示
 
-下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质、OS4 和图标五个分类。「OS4」可调整玻璃面板的光源、阴影与折射，试用主题色，并体验展开、替换和下滑返回。其他分类同样使用 OS4 样式。「通用」展示通知设置、亮度调节、排序、进度、搜索、导航刷新和颜色选择。「控件 → 更多设置」或「更多选项 → 设置」打开全屏二级页面，继续点「底部栏」可进入下一级。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
+下载后直接打开 [index.html](index.html)，无需构建或联网。页面包含控件、通用、材质、OS4 和图标五个分类。「OS4」可调整玻璃面板的光源、阴影与折射，试用主题色，并体验展开、替换和下滑返回。其他分类同样使用 OS4 样式。「通用」展示通知设置、亮度调节、彩色流光、排序、进度、搜索、导航刷新和颜色选择。「控件 → 更多设置」或「更多选项 → 设置」打开全屏二级页面，继续点「底部栏」可进入下一级。打开「更多选项 → 排序方式」可体验二级菜单。从悬浮工具栏或底部操作栏选择「删除 → 移至回收站」体验确认弹窗，选择「新建 → 新建文件夹」体验输入弹窗。所有文件操作仅作演示。
 
 ## 模块
 
@@ -38,9 +47,10 @@
 | `glassPresets.js`、`miuix-glass.js` | 玻璃样式与材质预设、背景模糊和折射 |
 | `symbols.js`、`miuix-symbol.js` | 可选的可变字重图标与 `<mx-symbol>` |
 | `miuix-controls.js` | 开关拖动、区间滑块、滚轮、卡片长按、行内搜索、滚动条、下拉刷新、页面栈、浮窗与底部面板手势 |
+| `miuix-background.js` | 可选的彩色流光背景 `<mx-bg-effect>`。演示见「通用 → 彩色流光」 |
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
 | `miuix-compose.js` | 可选的 [Compose 风格 API](#从官方-compose-迁移设置页)，在所需功能模块之后、业务脚本之前加载。rc6 起随控件库提供 |
-| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏使用默认玻璃样式和精简图标集；「通用」「材质」「OS4」按需加载玻璃模块，「通用」「OS4」还加载颜色模块。仅「通用」加载 `miuix-compose.js`，仅「图标」加载完整的 `symbols.js` |
+| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏使用默认玻璃样式和精简图标集；「通用」「材质」「OS4」按需加载玻璃模块，「通用」「OS4」还加载颜色模块。仅「通用」加载 `miuix-background.js` 和 `miuix-compose.js`，仅「图标」加载完整的 `symbols.js` |
 
 ### OS4 控件对应表
 
@@ -131,12 +141,52 @@
   <script defer src="miuix/miuix-symbol.js"></script>
   <script defer src="miuix/miuix-controls.js"></script>
   <script defer src="miuix/miuix-color.js"></script>
+  <script defer src="miuix/miuix-background.js"></script>
 </head>
 <body class="miuix" data-mode="auto">
   <button class="mx-btn mx-glass" type="button">确定</button>
 </body>
 </html>
 ```
+
+### 彩色流光背景
+
+在 `.miuix` 内使用，加载 `miuix-background.js` 即可写 `<mx-bg-effect dynamic full-size style="height:320px">…</mx-bg-effect>`。也可加上 `miuix-compose.js`，在页面准备好 `#about` 容器后创建背景：
+
+```js
+const bg = Miuix.BgEffectBackground({
+  dynamicBackground: true, isFullSize: true, height: 320,
+  content: Miuix.Text({text: '关于'})
+});
+Miuix.mount(document.querySelector('#about'), bg);
+```
+
+移植自 rc07 示例 `component/effect` 的 OS2 分支，不提供 OS3 变体。手机、平板各用官方明暗两套预设。视口宽度 ≥ 840px，或宽度 ≥ 600px 且高宽比 < 1.2 时选平板。四个色点移动并叠加噪声；各阶段调色板相同，不额外轮换色板。
+
+| JS 参数及同名元素属性 | HTML 属性 | 行为 |
+| --- | --- | --- |
+| `dynamicBackground` | `dynamic` | 默认静态；设为 `false` 停在当前帧，重新开启后续播。遵循系统的减少动态效果设置 |
+| `isFullSize` | `full-size` | 竖向或正方形画布的绘制高度从 50% 增至 80%；横向按宽高比缩放并保持中心位置 |
+| `effectBackground` | `disabled`（反向） | `false` 只显示底色和内容 |
+| `alpha` | `alpha` | 0–1，仅控制流光。JS 可传取值函数，例如 `alpha: () => 1 - progress`，静态及从零恢复时也会更新 |
+
+`modifier` 作用于整个容器，`bgModifier` 只作用于背景画布。`Miuix.isRuntimeShaderSupported()` 检查 WebGL 2。前景文字与流光共用一个背景记录，不需要把文字截图或把整页作为纹理：
+
+```js
+const {Modifier, Text, BgEffectBackground, rememberLayerBackdrop} = Miuix;
+const backdrop = rememberLayerBackdrop();
+const preview = BgEffectBackground({
+  height: 280, isFullSize: true, dynamicBackground: true,
+  modifier: {display: 'grid', alignItems: 'center'},
+  bgModifier: Modifier.layerBackdrop(backdrop),
+  content: Text({text: 'Miuix Web', fontSize: 32, fontWeight: 900, textAlign: 'center',
+    modifier: Modifier.textureBlur({backdrop, contentBlendMode: 'DstIn', blurRadius: 100,
+      colors: Miuix.BlurDefaults.blurColors({contrast: 1.5, saturation: 1.8})})})
+});
+Miuix.mount(document.querySelector('#preview'), preview);
+```
+
+`DstIn` 适配同一流光容器内的纯文本（支持显式换行），不是任意 DOM 截图。支持 `blurRadiusX/Y`（0–100）、`noiseCoefficient`、亮度、对比度、饱和度和 `blendColors`（按顺序传 `{color:'#RRGGBBAA', mode:'Overlay'}`）。修改模糊参数后调用 `preview.refresh()`。WebGL 版使用降采样高斯近似，不保证与原生模糊逐像素一致。演示页「通用 → 彩色流光」可调八种混合预设及五项参数；进入全屏示例后，轻触流光打开设置，上滑渐隐、回滑恢复。
 
 ## 离线更新
 
@@ -155,7 +205,7 @@
 使用构建工具的项目可以像官方 Gradle 依赖一样锁定控件库版本。下载对应的 `.tgz` 放入项目的 `vendor/`，运行以下命令（本地包，不依赖公共 npm 仓库）：
 
 ```sh
-npm install --offline ./vendor/miuix-web-1.0.0-rc.6.tgz
+npm install --offline ./vendor/miuix-web-1.0.0-rc.7.tgz
 ```
 
 在浏览器应用入口按需引入，使用上面的 HTML 标记，不再重复加载 `<link>` 和 `<script>`：
@@ -164,9 +214,10 @@ npm install --offline ./vendor/miuix-web-1.0.0-rc.6.tgz
 import 'miuix-web/miuix.css';
 import 'miuix-web';
 import 'miuix-web/miuix-controls.js';
+import 'miuix-web/miuix-background.js'; // 仅彩色流光需要
 ```
 
-升级时换成新版文件名重新安装并构建，保留 `vendor/` 中被引用的包和项目锁文件。Web 版本 `1.0.0rc6` 在 npm 中表示为 `1.0.0-rc.6`，两者是同一套代码。纯 HTML / WebView 项目仍可直接使用 ZIP。
+升级时换成新版文件名重新安装并构建，保留 `vendor/` 中被引用的包和项目锁文件。Web 版本 `1.0.0rc7` 在 npm 中表示为 `1.0.0-rc.7`，两者是同一套代码。纯 HTML / WebView 项目仍可直接使用 ZIP。
 
 ### 从源码打包
 
@@ -203,7 +254,7 @@ import 'miuix-web/miuix-controls.js';
 
 ### 从官方 Compose 迁移设置页
 
-使用 rc6 控件库 ZIP 时，在快速开始示例的 `</head>` 前追加以下两个外部脚本。已有 HTML 可保留，业务代码放在页面旁的 `settings.js`，不要用紧随 `defer` 脚本的普通内联脚本直接访问 `Miuix`。
+使用 rc7 控件库 ZIP 时，在快速开始示例的 `</head>` 前追加以下两个外部脚本。已有 HTML 可保留，业务代码放在页面旁的 `settings.js`，不要用紧随 `defer` 脚本的普通内联脚本直接访问 `Miuix`。
 
 ```html
 <script defer src="miuix/miuix-compose.js"></script>
@@ -241,6 +292,7 @@ mount(document.body, SmallTitle({text: '通知'}), GlassCard({content: () => [
 | [导航、刷新与滚动](.claude/skills/miuix-web/references/navigation.md)：`NavDisplay`、`PullToRefresh`、`VerticalScrollBar` | `miuix-controls.js` |
 | [菜单与弹层](.claude/skills/miuix-web/references/overlays.md)：`GlassDropdownPreference`、`GlassDialog` | 无。底部面板手势、行内搜索展开和浮窗拖动需 `miuix-controls.js` |
 | [主题与颜色](.claude/skills/miuix-web/references/appearance.md)：`ThemeController`、`ColorPicker` | 普通明暗切换无额外依赖；`keyColor`、取色和颜色转换需 `miuix-color.js` |
+| `BgEffectBackground` 彩色流光 | 在 `miuix-compose.js` 前加载 `miuix-background.js`，需要 WebGL 2；不可用时保留主题底色和内容 |
 | `Icon` 符号、玻璃材质预设 | 符号用 `symbols.js` → `miuix-symbol.js`；材质用 `glassPresets.js` → `miuix-glass.js`。默认 `GlassCard` 不需要加载材质预设 |
 
 #### 参数、状态与回调
@@ -251,7 +303,7 @@ mount(document.body, SmallTitle({text: '通知'}), GlassCard({content: () => [
 - **主题**：`const controller = new Miuix.ThemeController({colorSchemeMode: 'System'})`，把它传给 `Miuix.MiuixTheme({controller, content})` 并挂载，设置 `controller.colorSchemeMode = 'Dark'` 切换。也可传 `colors: Miuix.lightColorScheme({primary: '#005ebb'})`。组件可引用 `Miuix.MiuixTheme.colorScheme.primary` 等 CSS 变量。Monet 模式用 `keyColor` 和颜色模块近似，不读取系统壁纸。
 - **颜色**：`miuix-color.js` 提供 `Transforms`、`Hsv`、`OkHsv`、`OkLab`、`OkLch`，颜色字符串使用 `#RRGGBB` / `#RRGGBBAA`。如 `Miuix.toHsv('#3482ff').toColor(0.5)`。`Hsv` 的 S/V 为百分数，`OkHsv` 三通道为 0–1；`HsvHueSlider` 输入角度，回调返回 0–1，`OkLabAChannelSlider` 和 B 通道范围是 −0.3 到 0.3。原有 `Miuix.color` 保持 CSS 色彩转换约定，与上游 `Transforms` 的 Lab 输入不同。
 - **浮层与反馈**：菜单可传 `entry: Miuix.DropdownEntry({items: [{text: '排序', children: [{text: '名称', onClick: sortByName}]}]})`。弹窗使用 DOM `showModal()` / `close()`，`onDismissRequest` 在关闭后通知，`onDismissFinished` 在动画结束后调用。`new Miuix.SnackbarHostState()` 传入 `SnackbarHost({state})`，`await state.showSnackbar('已保存', '撤销')` 返回 `ActionPerformed` 或 `Dismissed`。
-- **导航**：`const nav = Miuix.rememberNavController('home')`，挂载 `Miuix.NavDisplay({navController: nav, content: {home: homeView, detail: detailView}})`。视图可为函数；也可用 `content: ({entry}) => { entry('home', homeView); entry('detail', detailView); }`。用 `nav.push('detail')` / `nav.pop()` / `nav.replace(key)` / `nav.popUntil(predicate)` 操作。Web 使用唯一字符串页名，每个页面保留一份 DOM；再次进入栈中已有页会退回该页。`browserHistory` 只适合一个顶层页面栈。
+- **导航**：`const nav = Miuix.rememberNavController('home')`，挂载 `Miuix.NavDisplay({navController: nav, content: {home: homeView, detail: detailView}})`。视图可为函数；也可用 `content: ({entry}) => { entry('home', homeView); entry('detail', detailView); }`。用 `nav.push('detail')` / `nav.pop()` / `nav.replace(key)` / `nav.popUntil(predicate)` 操作。字符串路由默认按页名复用；需要同一路由的多个实例时，用对象 key、`entry` 的 `contentKey` 返回唯一值，并让视图使用函数生成独立 DOM。`browserHistory` 只适合一个顶层页面栈。
 
 **适配范围**：上表的 23 个 Glass 组件和通用、Preference 组件均有同名 JS 入口，部分重载合并；参数以 [miuix-compose.js](miuix-compose.js) 实际读取的字段为准，不是 Kotlin 二进制兼容层。原生 `CompositionLocal`、`ProvideDisplayCutoutFix`、`WindowNavigationEventScope`、预测返回、着色器和系统窗口等没有直接等价实现。使用 CSS 安全区、浏览器事件、内嵌浮窗和滤镜代替；不包含 OS3。
 

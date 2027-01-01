@@ -235,6 +235,11 @@
       <div id="brightnessSettings"></div>
     </section>
     <section>
+      <h2>彩色流光 <small>BgEffectBackground</small></h2>
+      <div id="bgEffectPreview"></div>
+      <button class="mx-row mx-arrow" data-go="bgAbout">全屏流光与滚动渐隐</button>
+    </section>
+    <section>
       <h2>排序方式 <small>RadioButtonPreference</small></h2>
       <div class="mx-card mx-glass">
         <button class="mx-row" data-mx-open="groupOrder" aria-haspopup="menu"><span class="mx-grow">相册排序</span><span class="mx-value">日期 · 降序</span></button>
@@ -377,6 +382,22 @@
   </div>
 
 </main>
+</div>
+<div data-page="bgAbout" hidden>
+  <div id="bgScroll" class="mx-scroll">
+    <button id="bgSpacer" aria-label="背景效果" aria-haspopup="dialog"></button>
+    <div class="settings-page">
+      <div class="mx-card mx-glass">
+        <button class="mx-row mx-arrow" data-mx-open="appearance" aria-haspopup="menu">外观模式</button>
+        <button class="mx-row mx-arrow" data-back>返回展示页</button>
+      </div>
+      <p class="mx-summary mx-pad">轻触上方流光区域可调整背景效果。</p>
+    </div>
+  </div>
+  <header class="mx-top-bar">
+    <button class="mx-icon-btn mx-glass" data-back aria-label="返回展示页"><mx-symbol name="ChevronBackward"></mx-symbol></button>
+    <strong>关于</strong>
+  </header>
 </div>
 <div data-page="settings" class="mx-scroll" hidden>
   <article class="settings-page">

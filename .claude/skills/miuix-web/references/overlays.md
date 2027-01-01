@@ -20,7 +20,8 @@ mount(document.querySelector('#settings'),
 - `GlassDropdownPreference` 返回触发行，已关联菜单，不再手动调用 `openMenu`。要改为对话框选择，传 `dialogButtonString: '取消'`。级联菜单用 `entry: Miuix.DropdownEntry({items: [...]})`，父项用 `children`，实际操作放在叶项 `onClick`。
 - `GlassDialog` 和 `GlassBottomSheet` 返回原生 `dialog`。`show: true` 在 `mount` 时打开；之后调用 `showModal()` / `close()`。`onDismissRequest` 在关闭后通知，不是确认或拦截回调。只在确认按钮的 `onClick` 中执行确认逻辑；退出动画结束后的清理放在 `onDismissFinished`。
 - `MiuixWindow` 是网页内非模态浮窗，默认挂载即显示。需稍后打开时传 `visible: false`，挂载后用 `show()`。标题栏拖动和面板手势需要 `miuix-controls.js`。
-- 行内搜索用 `SearchBar`，`onQueryChange(text)` 更新结果，`onSearch(text)` 处理回车，`content` 放应用维护的结果节点。全屏搜索用 `GlassSearchOverlay`。
+- 多组下拉菜单默认选中后保持展开，已选文字分行显示。若要每次选择后收起，显式传 `collapseOnSelection: true`。
+- 行内搜索用 `SearchBar`，`onQueryChange(text)` 更新结果，`onSearch(text)` 处理回车，`content` 放应用维护的结果节点。全屏搜索用 `GlassSearchOverlay`，传 `content: query => renderResults(query)` 时，每次输入都会用新查询重建结果。
 
 ## 用 HTML 从设置行选择
 

@@ -24,7 +24,7 @@ mount(document.querySelector('#settings'), GlassCard({content: [
 
 | 构造器 | 初值与回调 |
 | --- | --- |
-| `SwitchPreference` / `CheckboxPreference` | `checked` → `onCheckedChange(boolean)`。半选框用 `state: 'Indeterminate'`。不要给整行再绑一次切换 |
+| `SwitchPreference` / `CheckboxPreference` | `checked` → `onCheckedChange(boolean)`。rc7 起不传回调时控件不会自行切换。半选框用 `state: 'Indeterminate'` 和 `onClick`。不要给整行再绑一次切换 |
 | `RadioButtonPreference` | `selected` 指定初选，同组共用 `name`，各项设不同 `value`。用 `onClick` 记录选项；`radioButtonLocation: 'End'` 将单选放到末尾 |
 | `SliderPreference` / `RangeSliderPreference` | `onValueChange` 收到数值或 `[下限, 上限]`，`onValueChangeFinished()` **不传值**，需要保存时读取前一回调记录的值。`valueText` 传函数才会跟随输入更新 |
 | `NumberPicker` | `range: [1, 60]`、`value: 10`，按需加 `wrapAround: true` 和奇数 `visibleItemCount`，用 `onValueChange` 读值。需加载 `miuix-controls.js` |

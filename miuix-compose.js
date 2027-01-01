@@ -232,6 +232,16 @@
   MiuixTheme.textStyles = defaultTextStyles();
   Object.assign(M,{MiuixTheme,lightColorScheme,darkColorScheme,defaultTextStyles,ThemeController});
 
+  M.BgEffectBackground = ({dynamicBackground=false,effectBackground=true,isFullSize=false,alpha=1,bgModifier,content,...p}={}) => {
+    const el = element('mx-bg-effect');
+    el.dynamicBackground = dynamicBackground;
+    el.effectBackground = effectBackground;
+    el.isFullSize = isFullSize;
+    el.alpha = alpha;
+    if (bgModifier) configure(el.canvas,{modifier:bgModifier});
+    return configure(append(el,content),p);
+  };
+
   function textStyle(el,p) {
     Object.assign(el.style,p.style,p.textStyle);
     for (const k of ['fontWeight','fontFamily','fontStyle','textAlign','textDecoration','color']) if (p[k] != null) el.style[k] = p[k];
@@ -279,10 +289,49 @@
   const ButtonDefaults = {MinWidth:58,MinHeight:40,CornerRadius:16,InsideMargin:{horizontal:16,vertical:13},
     buttonColors:colors,textButtonColors:colors,buttonColorsPrimary:primaryColors,
     textButtonColorsPrimary:p => ({...primaryColors(),contentColor:undefined,textColor:'var(--mx-on-primary,white)',...p})};
+  const motionSpring = (damping,response) => Object.freeze({type:'spring',damping,response});
+  const motionTween = (duration,easing='linear',delay=0) => Object.freeze({type:'tween',duration,delay,easing});
+  const GlassMotion = {
+    springOf:motionSpring,tween:motionTween,
+    popupProgressSpring:spec => ({...spec,visibilityThreshold:.0015}),
+    navIndicator:() => motionSpring(.7,.4),navIndicatorTrail:() => motionSpring(.75,.5),navDragFollow:() => motionSpring(1,.15),
+    edgeSpring:leading => leading ? GlassMotion.navIndicator() : GlassMotion.navIndicatorTrail(),
+    navPressEnter:() => motionSpring(1,.2),navPressExit:() => motionSpring(.95,.35),popupPressExit:() => motionSpring(1,.15),
+    navShowHide:() => motionSpring(1,.3),navigationBarScale:() => motionSpring(1,.3),default:() => motionSpring(.95,.35),
+    secondaryPopup:expanding => motionSpring(.95,expanding ? .35 : .2),secondaryPopupMask:expanding => motionSpring(.95,expanding ? .35 : .2),
+    barExpand:() => motionSpring(1,.3),barCollapse:() => motionSpring(1,.15),barTrack:() => motionSpring(1,.6),
+    headerBandFade:() => motionTween(100),topBarButtonFloat:() => motionTween(350),
+    popupEnter:() => motionSpring(.8,.28),popupExit:() => motionSpring(.95,.2),dialogEnter:() => motionSpring(.95,.35),dialogExit:() => motionSpring(.95,.15),
+    pressDown:() => motionSpring(.99,.15),pressUp:() => motionSpring(.99,.3),scaleIn:() => motionSpring(.6,.35),scaleOut:() => motionSpring(.75,.2),
+    navContent:() => motionTween(150,'cubic-bezier(.33,0,.67,1)'),navContentFloat:() => motionTween(150,'cubic-bezier(.33,0,.67,1)'),
+    fadeIn:() => motionTween(80),fadeOut:() => motionTween(150),popupMorph:() => motionSpring(.82,.33),
+    popupMorphFade:entering => motionTween(entering ? 200 : 150),popupMorphBlur:() => motionTween(200),
+    transformBounds:entering => motionSpring(.8,entering ? .4 : .28),transformCenter:entering => motionSpring(.8,entering ? .25 : .4),
+    transformIconMaterial:entering => motionTween(80,'linear',entering ? 0 : 50),transformContentMaterial:entering => motionTween(80,'linear',entering ? 50 : 0),
+    arcBounds:entering => motionSpring(.8,entering ? .35 : .22),arcPosition:entering => motionSpring(.8,entering ? .22 : .35),
+    arcFade:entering => motionTween(entering ? 50 : 200),arcBlur:entering => entering ? {type:'snap'} : motionTween(200),
+    actionBarFade:() => motionTween(150),actionBarSlide:() => motionSpring(.82,.3)
+  };
+  Object.assign(GlassMotion,{TRANSFORM_MATERIAL_MS:80,TRANSFORM_MATERIAL_DELAY_MS:50,TRANSFORM_BLUR_PX:50,
+    TRANSFORM_VISIBILITY_THRESHOLD:.0015,POPUP_START_WIDTH:.15,POPUP_START_RATIO:.2,POPUP_START_CORNER_DP:4,POPUP_MORPH_BLUR_PX:40,
+    ARC_START_WIDTH:.69,ARC_START_RATIO:.2,ARC_EXIT_BLUR_DP:30,ARC_VISIBLE_FRACTION:.1,POPUP_ENTER_SCALE:.2,POPUP_EXIT_SCALE:.5,
+    PRESS_SCALE_MIN:.9,PRESS_INSET_DP:10,ACTION_BAR_OFFSET_DP:15,NAV_HIDE_SCALE:.6,NAV_HIDE_BLUR_DP:18,NAV_SHOW_DELAY_MS:100,
+    POPUP_MASK_MIN_VISIBLE_CHANGE:1/256});
   const role = MiuixTheme.colorScheme;
   const componentColor = color => p => ({color,disabledColor:role.disabledOnSecondaryVariant,...p});
   const fieldDefaults = {CornerRadius:16,InsideMargin:{width:16,height:16},textFieldColors:colors};
   Object.assign(M,{
+    GlassMotion,
+    ArrowPreferenceDefaults:{endActionColors:p => ({color:role.onSurfaceVariantActions,disabledColor:role.disabledOnSecondaryVariant,...p})},
+    BottomSheetDefaults:{cornerRadius:28,maxWidth:640,outsideMargin:{width:0,height:0},insideMargin:{width:24,height:0},backgroundColor:() => role.surfaceContainerHigh,dragHandleColor:() => `color-mix(in srgb, ${role.onSurfaceVariantSummary} 20%, transparent)`},
+    BreadcrumbBarDefaults:{InsideMargin:{horizontal:12,vertical:8},ItemHeight:32,ItemHorizontalPadding:10,ItemMaxWidth:160,breadcrumbBarColors:colors},
+    CascadingPopupDefaults:{PrimaryShrunkScale:.95,arrowRotation:direction => String(direction).toLowerCase() === 'rtl' ? 90 : -90,expandSpring:(expanding=true) => GlassMotion.springOf(expanding?.99:.95,expanding?.45:.2),arrowSpring:(expanding=true) => GlassMotion.springOf(.95,expanding?.2:.3)},
+    DialogDefaults:{titleColor:() => role.onBackground,summaryColor:() => role.onSurfaceSecondary,backgroundColor:() => role.surfaceContainerHigh,outsideMargin:{width:0,height:0}},
+    FloatingToolbarDefaults:{CornerRadius:50,OutSidePadding:{horizontal:12,vertical:8},defaultColor:() => role.surfaceContainer},
+    ListPopupDefaults:{MinWidth:200,MinPopupHeight:50,FractionAnimationSpec:GlassMotion.springOf(.82,.32),AlphaEnterAnimationSpec:GlassMotion.tween(200),AlphaExitAnimationSpec:GlassMotion.tween(150),DimEnterAnimationSpec:GlassMotion.tween(300),DimExitAnimationSpec:GlassMotion.tween(150),ResetAnimationSpec:GlassMotion.springOf(.82,.32)},
+    PullToRefreshDefaults:{color:'gray',circleSize:20,refreshTexts:['Pull down to refresh','Release to refresh','Refreshing...','Refreshed successfully'],refreshTextStyle:{fontSize:'14px',fontWeight:'700'}},
+    TopAppBarDefaults:{TitlePadding:26,TitleControlSpacing:12,NavigationIconPadding:16,ActionIconPadding:16,CollapsedHeight:52,SmallTopAppBarCenterHeight:50,LargeTitleBottomPadding:4,SubtitleBottomPadding:8},
+    SquircleDefaults:{Extension:1.1,ExtensionMin:1,ExtensionMax:1.2},
     BasicComponentDefaults:{InsideMargin:16,titleColor:componentColor(role.onBackground),summaryColor:componentColor(role.onSurfaceVariantSummary)},
     BadgeDefaults:{Size:6,LargeSize:16},SearchBarDefaults:{InsideMargin:{width:12,height:0},InputFieldMinHeight:45,InputFieldFontSize:17},
     SurfaceDefaults:{Shape:GlassShape(0),ShadowElevation:0},
@@ -303,12 +352,12 @@
       DefaultInfiniteProgressIndicatorOrbitingDotSize:2,DefaultInfiniteProgressIndicatorSize:20,progressIndicatorColors:colors},
     TabRowDefaults:{TabRowHeight:42,TabRowWithContourHeight:45,TabRowCornerRadius:12,TabRowWithContourCornerRadius:8,
       TabRowMinWidth:76,TabRowWithContourMinWidth:62,TabRowMaxWidth:98,TabRowWithContourMaxWidth:84,tabRowColors:colors},
-    GlassTabRowDefaults:{Height:40,TabGap:12,primaryColors:colors,neutralColors:() => ({neutral:true})},
-    GlassSegmentedTabRowDefaults:{Height:40,TabGap:8},GlassTopAppBarDefaults:{ButtonSize:44,HorizontalPadding:12,TitleBlurRadius:8,
+    GlassTabRowDefaults:{Height:40,NeutralHeight:35,TabGap:12,TabPaddingHorizontal:16,TabPaddingVertical:6,MinTabWidth:76,primaryColors:colors,neutralColors:() => ({neutral:true})},
+    GlassSegmentedTabRowDefaults:{Height:40,TrackPadding:3,TabGap:8,TabPaddingHorizontal:16,shape:height => ({radius:(height ?? 40)/2})},GlassTopAppBarDefaults:{ButtonSize:44,HorizontalPadding:12,TitleBlurRadius:8,
       ProgressiveBlurRadius:20,ProgressiveBlurOverhang:18,RampStart:0,RampDistance:32,BandOverhang:10},
     GlassNavigationBarDefaults:{Height:54,IconSize:25,LabelSize:11,LargeLabelSize:16,ActionSpacing:12,MaxWidth:344,MaxItemWidth:82,
       ContentPaddingVertical:6,ContentPaddingHorizontal:8,LabelSpacing:0,IndicatorPaddingVertical:3,IndicatorOverhang:5,PressedAlpha:.6},
-    GlassNavigationRailDefaults:{ExpandedWidth:250,Margin:12,CollapsedHeight:44},
+    GlassNavigationRailDefaults:{ExpandedWidth:250,Margin:12,CollapsedHeight:44,CollapsedTop:4,MinTopInset:8,ExpandContentDescription:'Expand navigation rail',CollapseContentDescription:'Collapse navigation rail'},
     GlassSearchOverlayDefaults:{BarHeight:44,HorizontalPadding:12,VerticalPadding:4,ProgressiveBlurOverhang:18},
     GlassDropdownDefaults:{CornerRadius:24,StartCornerRadius:4},DropdownDefaults:{dropdownColors:colors,dialogDropdownColors:colors},
     SpinnerDefaults:{spinnerColors:colors,dialogSpinnerColors:colors},
@@ -328,7 +377,10 @@
     Button:p => box(p,'mx-btn',true),TextButton:p => box(p,'mx-btn',true),
     Badge:(p={}) => box(p,'mx-badge'),BadgedBox:p => configure(span('mx-badged',p.content,p.badge),p),
     GlassDialogButton:p => box(p,'mx-dialog-btn'+({Primary:' mx-primary',Destructive:' mx-danger'}[p.role] || ''),true),
-    GlassDefaults:{CornerRadius:24,Extension:1.1,SourceDensity:3},BlurDefaults:{BlurRadius:20},
+    GlassDefaults:{CornerRadius:24,Extension:1.1,SourceDensity:3,NoiseCoefficient:.0045},
+    BlurDefaults:{BlurRadius:20,MaxBlurRadius:100,NoiseCoefficient:.0045,ProgressiveNoiseCoefficient:0,
+      blurColors:(p={}) => ({blendColors:[],brightness:0,contrast:1,saturation:1,...p})},
+    rememberLayerBackdrop:() => ({}),
     glassSurface:(p={}) => glassSurface({...p.visuals,cornerRadius:p.cornerRadius}),
     glassDialogSurface:glassSurface,glassBottomSheetSurface:glassSurface
   });
@@ -340,7 +392,7 @@
   }
 
   function row(p,control,first=false,classes='') {
-    const label = control?.matches('input:not([type=range])');
+    const label = control?.matches('input:not([type=range]):not([inert])');
     const clickable = (p.onClick && !control) || classes;
     const tag = label ? 'label' : clickable ? 'button' : 'div';
     const el = element(tag,'mx-row'+classes);
@@ -379,6 +431,10 @@
     el.indeterminate = p.state === 'Indeterminate';
     attr(el,'name',p.name);
     attr(el,'value',p.value);
+    if (!(radio || p.state != null ? p.onClick : p.onCheckedChange)) {
+      el.inert = true;
+      el.addEventListener('click',e => e.preventDefault());
+    }
     if (p.onCheckedChange) el.addEventListener('change',() => p.onCheckedChange(el.checked));
     const c = p.colors || {};
     css(el,'--mx-primary',c.checkedTrackColor ?? c.checkedBackgroundColor ?? c.selectedColor);
@@ -420,6 +476,7 @@
       if (p.title || p.contentDescription) attr(input,'aria-label',(p.contentDescription ?? p.title)+(range ? (i ? ' max' : ' min') : ''));
       return input;
     });
+    if (range && inputs[0].valueAsNumber > inputs[1].valueAsNumber) inputs[0].defaultValue = inputs[1].value;
     const track = range ? div('mx-dual',inputs) : inputs[0];
     const size = vertical ? p.width : p.height;
     if (size != null) {
@@ -446,19 +503,36 @@
       css(el,'--mx-point',c.keyPointColor);
       css(el,'--mx-point-active',c.keyPointForegroundColor);
     }
-    track.addEventListener('input',() => p.onValueChange?.(range ? inputs.map(i => i.valueAsNumber) : track.valueAsNumber));
+    const current = () => range ? inputs.map(i => i.valueAsNumber) : track.valueAsNumber;
+    const formatValue = n => typeof p.valueText === 'function' ? p.valueText(n) : n;
+    if (p.output) p.output.value = formatValue(current());
+    track.addEventListener('input',() => {
+      const n = current();
+      if (p.output) p.output.value = formatValue(n);
+      p.onValueChange?.(n);
+    });
     if (p.onValueChangeFinished) track.addEventListener('change',() => p.onValueChangeFinished());
     return configure(track,p);
   }
   function sliderRow(p,range) {
-    const {onClick,onValueChange,valueText,sliderHeight,sliderColors,modifier,id,className,...props} = p;
-    const output = valueText == null ? null : element('output','',typeof valueText === 'function' ? valueText(p.value) : valueText);
-    const control = slider({...props,height:sliderHeight,colors:sliderColors,onValueChange:n => {
-      if (typeof valueText === 'function') output.value = valueText(n);
-      onValueChange?.(n);
-    }},range);
+    const {onClick,valueText,sliderHeight,sliderColors,modifier,id,className,...props} = p;
+    const dynamic = typeof valueText === 'function';
+    const output = valueText == null ? null : element('output','',dynamic ? null : valueText);
+    const control = slider({...props,height:sliderHeight,colors:sliderColors,output:dynamic && output,valueText},range);
     const el = row({...p,onClick:null,endActions:[output,p.endActions]},control);
-    if (onClick && p.enabled !== false) el.addEventListener('click',e => { if (!control.contains(e.target)) onClick(e); });
+    if (onClick) {
+      el.classList.add('mx-arrow');
+      if (p.enabled !== false) {
+        el.tabIndex = 0;
+        attr(el,'role','button');
+        el.addEventListener('click',e => { if (!control.contains(e.target)) onClick(e); });
+        el.addEventListener('keydown',e => {
+          if (e.target !== el || !['Enter',' '].includes(e.key)) return;
+          e.preventDefault();
+          if (!e.repeat) el.click();
+        });
+      }
+    }
     return el;
   }
   function NumberPicker(p) {
@@ -478,21 +552,32 @@
   Object.assign(M,{NumberPicker,Slider:p => slider(p),RangeSlider:p => slider(p,true),VerticalSlider:p => slider(p,false,true),
     SliderPreference:p => sliderRow(p,false),RangeSliderPreference:p => sliderRow(p,true)});
 
+  const keyboardModes = {Number:'numeric',NumberPassword:'numeric',Decimal:'decimal',Phone:'tel',Uri:'url',Email:'email'};
   function field(p,classes,search=false) {
     const el = div(classes,p.leadingIcon);
-    const input = element(search || p.singleLine ? 'input' : 'textarea');
-    if (search) input.type = 'search';
-    else if (!p.singleLine) {
-      input.rows = p.minLines ?? 1;
-      if (p.maxLines) input.style.maxHeight = `${p.maxLines}lh`;
+    const {keyboardType,inputMode,imeAction} = p.keyboardOptions ?? {};
+    const limits = p.lineLimits;
+    const visual = p.visualTransformation;
+    const password = /^(number)?password$/i.test(keyboardType) || /^password(visualtransformation)?$/i.test(visual?.type ?? visual);
+    const single = search || password || p.singleLine || limits === 'SingleLine' || limits?.singleLine;
+    const input = element(single ? 'input' : 'textarea');
+    if (password) input.type = 'password';
+    else if (search) input.type = 'search';
+    else if (!single) {
+      const min = limits?.minHeightInLines ?? p.minLines ?? 1;
+      const max = limits?.maxHeightInLines ?? p.maxLines;
+      input.rows = min;
+      input.style.minHeight = `${min}lh`;
+      if (max) input.style.maxHeight = `${max}lh`;
       input.style.fieldSizing = 'content';
     }
     input.defaultValue = p.state?.text ?? p.query ?? p.value ?? '';
     input.disabled = p.enabled === false;
     input.readOnly = !!p.readOnly;
     attr(input,'name',p.name);
-    attr(input,'inputmode',p.keyboardOptions?.inputMode);
-    attr(input,'enterkeyhint',p.keyboardOptions?.imeAction?.toLowerCase());
+    attr(input,'inputmode',inputMode ?? keyboardModes[keyboardType]);
+    const action = (imeAction ?? (search ? 'Search' : 'Done')).toLowerCase();
+    if (imeAction || search) attr(input,'enterkeyhint',action);
     Object.assign(input.style,p.textStyle);
     const label = value(p.label);
     const placeholder = search || p.useLabelAsPlaceholder;
@@ -501,14 +586,30 @@
     attr(input,'aria-label',p.contentDescription ?? labelText);
     if (search) css(el,'background-color',p.color);
     css(input,'caret-color',p.cursorBrush);
-    input.addEventListener('input',() => {
+    const format = p.outputTransformation ?? visual;
+    // Keep the native editor, selection and form value raw. Format only its unfocused preview.
+    let preview;
+    if (!password && typeof format === 'function') {
+      preview = element('div','mx-field-preview',format(input.value));
+      attr(preview,'aria-hidden',true);
+      Object.assign(preview.style,p.textStyle);
+    }
+    input.addEventListener('input',e => {
+      if (p.inputTransformation) {
+        if (e.isComposing) return;
+        const next = p.inputTransformation(input.value);
+        if (next !== input.value) input.value = next;
+      }
       if (p.state) p.state.text = input.value;
+      if (preview) preview.textContent = format(input.value);
       (search ? p.onQueryChange : p.onValueChange)?.(input.value);
     });
     input.addEventListener('keydown',e => {
       if (e.key !== 'Enter' || e.isComposing) return;
-      if (search) p.onSearch?.(input.value);
-      else p.onKeyboardAction?.(e);
+      const key = 'on'+action[0].toUpperCase()+action.slice(1);
+      const handler = p.onKeyboardAction ?? p.keyboardActions?.[key];
+      if (search && p.onSearch) { e.preventDefault(); p.onSearch(input.value); }
+      else if (handler) { e.preventDefault(); handler(e); }
     });
     if (search) {
       attr(input,'aria-expanded',!!p.expanded);
@@ -518,7 +619,8 @@
     if (floating) css(floating,'color',p.colors?.labelColor);
     css(el,'background-color',p.colors?.backgroundColor);
     css(el,'--mx-primary',p.colors?.borderColor);
-    append(el,input,floating,p.trailingIcon);
+    if (preview) preview.addEventListener('click',() => input.focus());
+    append(el,input,floating,preview,p.trailingIcon);
     return configure(el,p);
   }
   function SearchBar(p) {
@@ -552,7 +654,9 @@
     if (kind === 'ring' && p.strokeWidth) el.style.mask = `radial-gradient(closest-side,transparent calc(100% - ${px(p.strokeWidth)}),black calc(100% - ${px(p.strokeWidth)} + 1px))`;
     return configure(el,p);
   }
-  Object.assign(M,{TextField:p => field(p,'mx-field'),GlassTextField:p => field(p,'mx-field mx-glass'),
+  Object.assign(M,{PasswordVisualTransformation:() => 'Password',
+    TextFieldLineLimits:{SingleLine:'SingleLine',MultiLine:(p={}) => ({...p}),Default:{}},
+    TextField:p => field(p,'mx-field'),GlassTextField:p => field(p,'mx-field mx-glass'),
     InputField:p => field(p,'mx-search mx-glass',true),SearchBar,
     SearchClearButton:(p={}) => configure(element('button','mx-clear','×'),{contentDescription:'清除',...p}),
     LinearProgressIndicator:(p={}) => progress(p,'progress'),CircularProgressIndicator:(p={}) => progress(p,'ring'),
@@ -598,6 +702,13 @@
     });
   }
 
+  // Slots are built before layout. CSS lengths track measured bars without rebuilding their contents.
+  function slotHeight(root,slot,edge,fallback) {
+    if (!slot) return fallback;
+    const prop = '--mx-slot-'+edge;
+    new ResizeObserver(() => css(root,prop,px(slot.offsetHeight))).observe(slot);
+    return `var(${prop},${px(fallback)})`;
+  }
   function dialog(p,kind) {
     const sheet = kind === 'sheet';
     const el = element('dialog',`mx-${kind} mx-glass`);
@@ -622,13 +733,49 @@
       const handle = div('mx-handle');
       css(handle,'--mx-line',p.dragHandleColor);
       const bar = title || p.startAction || p.endAction ? div('mx-bar',p.startAction,title,p.endAction) : null;
-      el.append(element('header','mx-sheet-header'+(p.progressiveBlur === false ? '' : ' mx-progressive-blur'),handle,bar,p.headerBottomContent));
+      const header = element('header','mx-sheet-header'+(p.progressiveBlur ? ' mx-progressive-blur' : ''),handle,bar,p.headerBottomContent);
+      const offset = p.scrollOffset ?? (() => el.scrollTop);
+      if (p.headerBackground) header.prepend(div('mx-header-background',p.headerBackground(offset,() => header.offsetHeight)));
+      el.append(header);
+      if (p.defaultWindowInsetsPadding === false) el.style.paddingBottom = '0';
+      if (p.insideMargin != null) {
+        el.style.paddingInline = px(p.insideMargin.width);
+        el.style.paddingBlockStart = px(p.insideMargin.height);
+        css(header,'--mx-header-inset',px(p.insideMargin.width));
+      }
+      const overlay = p.overlayHeader ?? p.progressiveBlur;
+      const top = overlay ? slotHeight(el,header,'top',24) : 0;
+      const body = typeof p.content === 'function' ? p.content({start:0,top,end:0,bottom:0}) : p.content;
+      if (p.bodyModifier || overlay) {
+        const view = configure(div('mx-sheet-body',body),{modifier:p.bodyModifier?.(offset)});
+        if (overlay) view.style.marginTop = `calc(-1 * ${top})`;
+        el.append(view);
+      } else append(el,body);
+      if (p.backgroundModifier) configure(el,{modifier:p.backgroundModifier(offset)});
     } else if (kind === 'search-overlay') {
-      const search = M.InputField({state:p.queryState,label:p.label ?? 'Search',onQueryChange:p.onQueryChange,onSearch:p.onSearch,
-        leadingIcon:p.searchIcon ?? (M.symbols ? Icon('Search') : null),trailingIcon:M.SearchClearButton()});
-      search.querySelector('input').autofocus = true;
-      const close = M.GlassIconButton({contentDescription:'关闭',content:p.closeIcon ?? '×',onClick:() => el.close()});
-      el.append(div('mx-actions',search,close));
+      const results = div('mx-results');
+      const render = query => {
+        results.replaceChildren();
+        append(results,p.content(query));
+        if (results.isConnected) M.init(results);
+      };
+      const search = M.InputField({state:p.queryState,query:p.query,label:p.label ?? 'Search',onSearch:p.onSearch,
+        onQueryChange:query => {
+          p.onQueryChange?.(query);
+          if (typeof p.content === 'function') render(query);
+        },leadingIcon:icon(p.searchIcon) ?? (M.symbols ? Icon('Search') : null),trailingIcon:M.SearchClearButton()});
+      const editor = search.querySelector('input');
+      editor.autofocus = true;
+      const close = M.GlassIconButton({contentDescription:'关闭',content:icon(p.closeIcon) ?? '×',onClick:() => el.close()});
+      const actions = configure(div('mx-actions',search,close),{modifier:p.horizontalInsetsModifier});
+      for (const button of [search,close]) {
+        configure(button,{style:p.style,material:p.material,stroke:p.stroke,shadow:p.shadow});
+        if (p.blurEnabled === false) button.style.backdropFilter = 'none';
+      }
+      if (p.searchTopPadding != null) actions.style.paddingTop = px(value(p.searchTopPadding));
+      el.append(actions,results);
+      if (typeof p.content === 'function') render(editor.value);
+      else append(results,p.content);
       attr(el,'data-threshold',p.scrollMaterialThreshold);
     } else {
       append(el,title);
@@ -640,20 +787,26 @@
         el.append(summary);
       }
     }
-    append(el,p.content);
+    if (kind === 'dialog') append(el,p.content);
+    if (p.outsideMargin) {
+      const {width=0,height=0} = p.outsideMargin;
+      css(el,'max-width',`calc(100% - 2 * ${px(width)})`);
+      if (sheet) css(el,'margin-bottom',px(height));
+      else css(el,'--mx-bottom',`calc(${px(height)} + env(safe-area-inset-bottom))`);
+    }
     el.addEventListener('close',async () => {
       (p.onDismissRequest ?? p.onDismiss)?.();
       if (!p.onDismissFinished) return;
       await Promise.allSettled(el.getAnimations().map(a => a.finished));
       if (!el.open) p.onDismissFinished();
     });
-    return configure(el,{...p,maxWidth:undefined});
+    return configure(el,{...p,maxWidth:undefined,insideMargin:sheet ? null : p.insideMargin});
   }
   M.BottomSheetOverlayLayout = p => dialog(p,'sheet');
   M.GlassSearchOverlay = p => dialog(p,'search-overlay');
   for (const prefix of ['Glass','Overlay','Window']) {
     M[prefix+'Dialog'] = p => dialog(p,'dialog');
-    M[prefix+'BottomSheet'] = p => dialog(p,'sheet');
+    M[prefix+'BottomSheet'] = p => dialog(prefix === 'Glass' ? p : {insideMargin:M.BottomSheetDefaults.insideMargin,...p},'sheet');
   }
 
   function popupItem(p) {
@@ -709,10 +862,12 @@
       css(el,'--mx-menu-insets',px(2*sizing.safeMargin));
     }
     if (p.contentPadding != null) el.style.padding = padding(p.contentPadding);
-    if (p.collapseOnSelection === false) el.dataset.mxDismiss = 'none';
-    if (p.onDismissFinished) el.addEventListener('dismissfinished',p.onDismissFinished);
     const entries = entryList(p);
-    entries.forEach((entry,groupIndex) => {
+    const collapse = p.collapseOnSelection ?? entries.length <= 1;
+    if (!collapse) el.dataset.mxDismiss = 'none';
+    if (entries.length > 1) el.dataset.mxSeparator = '\n';
+    if (p.onDismissFinished) el.addEventListener('dismissfinished',p.onDismissFinished);
+    entries.filter(entry => entry.items.length).forEach((entry,groupIndex) => {
       const group = div('');
       attr(group,'role','group');
       const selectable = preference || p.selectedIndex != null || entry.items.some(i => i.selected);
@@ -726,14 +881,14 @@
             if (button.getAttribute('aria-checked') !== 'true') p.onSelectedIndexChange?.(index);
           }});
         if (nested) {
-          const child = popup({items:item.children,collapseOnSelection:p.collapseOnSelection,title:item.text});
-          if (p.collapseOnSelection !== false) child.dataset.mxDismiss = 'all';
+          const child = popup({items:item.children,collapseOnSelection:collapse,title:item.text});
+          if (collapse) child.dataset.mxDismiss = 'all';
           linkPopup(button,child,{});
         }
         group.append(button);
       });
       if (groupIndex) el.append(M.HorizontalDivider());
-      if (entry.items.length) el.append(group);
+      el.append(group);
     });
     append(el,p.content);
     el.openPopup = (anchor=p.anchor?.element ?? (p.anchor instanceof Element ? p.anchor : null),bounds=value(p.anchorBounds)) => {
@@ -757,11 +912,12 @@
     const items = entries.flatMap(group => group.items.map(asItem));
     const initial = p.selectedIndex ?? items.findIndex(i => i.selected);
     const showValue = p.showValue !== false && mode === 'preference';
-    const current = p.selectedIndex != null ? items[initial]?.text : items.filter(i => i.selected).map(i => i.text).join(' · ');
+    const current = p.selectedIndex != null ? items[initial]?.text : items.filter(i => i.selected).map(i => i.text).filter(Boolean).join('\n');
     const anchor = value(p.anchorContent ?? (mode === 'icon' ? p.content : null));
     const trigger = mode === 'icon' ? (anchor instanceof HTMLButtonElement ? anchor : M.GlassIconButton({...p,content:anchor})) :
       row({...p,content:null,endActions:showValue ? span('mx-value',current) : null},null,false,' mx-dropdown-trigger');
     if (!showValue) trigger.dataset.mxHideValue = '';
+    else if (entries.length > 1) trigger.querySelector('.mx-value').style.whiteSpace = 'pre-line';
     trigger.value = initial;
     if (p.dialogButtonString != null) {
       const choices = div('mx-choices');
@@ -779,12 +935,12 @@
                 list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed',false);
                 choice.setAttribute('aria-pressed',true);
                 trigger.value = index;
-                if (showValue) trigger.querySelector('.mx-value').textContent = [...choices.querySelectorAll('[aria-pressed=true]')].map(b => b.value).join(' · ');
+                if (showValue) trigger.querySelector('.mx-value').textContent = [...choices.querySelectorAll('[aria-pressed=true]')].map(b => b.value).filter(Boolean).join('\n');
                 trigger.dispatchEvent(new Event('change',{bubbles:true}));
                 p.onSelectedIndexChange?.(index);
               }
               item.onClick?.();
-              if (p.collapseOnSelection !== false) panel.close();
+              if (p.collapseOnSelection ?? entries.length <= 1) panel.close();
             }});
           choice.value = item.text;
           attr(choice,'aria-pressed',p.selectedIndex != null ? index === initial : !!item.selected);
@@ -849,6 +1005,11 @@
     css(bar,'--mx-summary',p.subtitleColor);
     css(bar,'--mx-band-overhang',px(p.bandOverhang));
     css(bar,'background-color',p.color);
+    css(bar,'--mx-band-brush',p.bandBrush);
+    css(bar,'--mx-bar-alpha',value(p.backgroundAlpha));
+    css(bar,'--mx-title-alpha',value(p.titleAlpha));
+    if (p.defaultWindowInsetsPadding === false) Object.assign(bar.style,{paddingTop:'0',minHeight:'52px'});
+    if (p.contentModifier) configure(bar,{modifier:p.contentModifier});
     if (p.progressiveBlur === false) bar.classList.add('mx-no-blur');
     if (p.navigationIcon) bar.append(div('mx-top-start',p.navigationIcon));
     bar.append(title);
@@ -860,13 +1021,16 @@
     if (p.scrollBehavior) p.scrollBehavior.state.bar = bar;
     for (const b of bar.querySelectorAll('.mx-icon-btn')) {
       if (p.buttonSize != null) configure(b,{size:p.buttonSize});
-      if (p.buttonShape) configure(b,{shape:p.buttonShape});
+      configure(b,{shape:p.buttonShape,shadow:p.buttonShadow,material:p.material,style:p.style,alpha:p.alpha,stroke:p.stroke});
+      css(b,'background-color',p.fill);
     }
     configure(bar,p);
     if (p.expandable === false) return bar;
     attr(title,'aria-hidden',true);
     const large = element('h1','mx-large-title',p.largeTitle ?? p.title,p.subtitle && span('mx-summary',p.subtitle));
     css(large,'color',p.largeTitleColor);
+    css(large,'--mx-title-alpha',value(p.titleAlpha));
+    css(large,'--mx-title-blur',px(p.titleBlurRadius));
     return append(document.createDocumentFragment(),bar,large);
   }
   function rememberTopAppBarState(p={}) {
@@ -880,10 +1044,18 @@
   function Scaffold(p) {
     const root = div('mx-scaffold');
     css(root,'background-color',p.containerColor);
-    const main = div('mx-scroll',p.topBar,p.content);
+    const main = div('mx-scroll',p.topBar);
+    const bottom = p.bottomBar && div('mx-scaffold-bottom',p.bottomBar);
+    if (typeof p.content === 'function') {
+      const insets = p.contentWindowInsets ?? {start:'env(safe-area-inset-left)',end:'env(safe-area-inset-right)',
+        top:'env(safe-area-inset-top)',bottom:'env(safe-area-inset-bottom)'};
+      const {start=0,end=0,top=0,bottom:base=0} = insets;
+      append(main,p.content({start,end,top:slotHeight(root,main.firstElementChild,'top',top),
+        bottom:slotHeight(root,bottom,'bottom',base)}));
+    } else append(main,p.content);
     main.style.gridRow = '2';
     root.append(main);
-    if (p.bottomBar) root.append(div('mx-scaffold-bottom',p.bottomBar));
+    if (bottom) root.append(bottom);
     function floating(slot,pos) {
       const el = value(slot);
       if (!el) return;
@@ -946,6 +1118,7 @@
     if (p.defaultWindowInsetsPadding === false) el.style.paddingBottom = '0';
     if (p.colors?.neutral) el.classList.add('mx-neutral');
     css(el,'gap',px(p.tabGap ?? p.itemSpacing));
+    if (tabs && p.contentPadding != null) el.style.padding = padding(p.contentPadding);
     if (rail) {
       const toggle = element('button','mx-icon-btn mx-flat',M.symbols ? [Icon('SidebarExpand'),Icon('TopNavigation')] : '☰');
       toggle.hidden = p.showToggle === false;
@@ -980,8 +1153,12 @@
           configure(label,{minWidth:p.minWidth ?? defaults[key+'MinWidth'],maxWidth:p.maxWidth ?? defaults[key+'MaxWidth'],
             height:p.height ?? defaults[key+'Height'],cornerRadius:p.cornerRadius ?? defaults[key+'CornerRadius']});
         } else {
-          configure(label,{style:p.style,material:p.material,surfaceAlpha:p.surfaceAlpha,className:'mx-glass'});
-          css(label,'min-width',px(p.minTabWidth));
+          configure(label,{style:p.style,material:p.material,surfaceAlpha:p.surfaceAlpha,alpha:p.alpha,
+            stroke:p.stroke,shadow:p.shadow,className:'mx-glass',minHeight:p.height});
+          if (el.matches('.mx-equal')) {
+            Object.assign(label.style,{flex:'1 1 0',minWidth:'0',paddingInline:'0'});
+            Object.assign(label.querySelector('.mx-label').style,{overflow:'hidden',textOverflow:'ellipsis'});
+          } else css(label,'min-width',px(p.minTabWidth));
         }
       }
       (index < items.length ? el : group).append(label);
@@ -1008,7 +1185,11 @@
       inputs.forEach(paint);
       (p.onSelect ?? p.onTabSelected)?.(i);
     });
-    configure(el,p.basicTabs ? {...p,minWidth:null,maxWidth:null,height:null,cornerRadius:null} : p);
+    if (tabs && el.matches('.mx-scroll')) {
+      if (!p.basicTabs && p.contentPadding == null) el.style.padding = '0';
+      configure(el,p.basicTabs ? {...p,minWidth:null,maxWidth:null,height:null,cornerRadius:null} :
+        {...p,style:null,material:null,stroke:null,shadow:null});
+    } else configure(el,p);
     return p.trailingAction ? div('mx-nav-group',el,p.trailingAction) : el;
   }
   function BreadcrumbBar(p) {
@@ -1023,7 +1204,7 @@
     });
     return configure(el,p);
   }
-  Object.assign(M,{Scaffold,GlassTopAppBar:topBar,TopAppBar:topBar,TopAppBarLayout:topBar,SmallTopAppBar:p => topBar({...p,expandable:false}),
+  Object.assign(M,{Scaffold,GlassTopAppBar:p => topBar({progressiveBlur:false,bandOverhang:10,buttonSize:44,...p}),TopAppBar:topBar,TopAppBarLayout:topBar,SmallTopAppBar:p => topBar({...p,expandable:false}),
     rememberTopAppBarState,MiuixScrollBehavior:({state=rememberTopAppBarState()}={}) => ({state}),
     NavigationBarItem:navItem,FloatingNavigationBarItem:navItem,NavigationRailItem:navItem,
     NavigationItem:p => ({...p}),GlassNavigationItem:p => ({...p}),
@@ -1033,33 +1214,82 @@
     BreadcrumbBar,BreadcrumbItem:p => ({text:p.path,...p}),joinToPath:(items,separator='/') => items.map(i => i.path).join(separator)});
   for (const [name,classes] of Object.entries({GlassNavigationBar:'mx-nav',GlassActionBar:'mx-action-bar mx-glass',GlassNavigationRail:'mx-rail mx-glass',
     NavigationBar:'mx-navigation',FloatingNavigationBar:'mx-navigation mx-floating',NavigationRail:'mx-rail',
-    TabRow:'mx-tabs mx-scroll',TabRowWithContour:'mx-tabs mx-scroll mx-contour',GlassTabRow:'mx-tabs mx-scroll',
+    TabRow:'mx-tabs mx-scroll',TabRowWithContour:'mx-tabs mx-scroll mx-contour',GlassTabRow:'mx-tabs mx-scroll mx-equal',
     GlassScrollableTabRow:'mx-tabs mx-scroll',GlassSegmentedTabRow:'mx-tabs'})) M[name] = p => track(name.startsWith('TabRow') ? {...p,basicTabs:true} : p,classes);
 
   class NavController {
-    constructor(backStack) { this.backStack = backStack; }
+    constructor(backStack=[]) { this.backStack = backStack; }
     push(key,source) {
-      source ??= this.stack.querySelector(`[data-mx-route="${CSS.escape(key)}"]`);
+      if (!this.stack?.history) { this.backStack.push(key); return true; }
+      source ??= this.stack.history.at(-1).querySelector(`[data-mx-route="${CSS.escape(key.type ?? key)}"]`);
       return this.stack.push(key,source);
     }
-    pop() { return this.stack.back(); }
-    replace(key) { return this.stack.replace(key); }
-    popUntil(predicate) { return this.stack.popUntil(predicate); }
+    pop() {
+      if (this.stack?.history) return this.stack.back();
+      if (this.backStack.length < 2) return false;
+      this.backStack.pop();
+      return true;
+    }
+    replace(key) {
+      if (this.stack?.history) return this.stack.replace(key);
+      this.backStack.splice(-1,1,key);
+      return true;
+    }
+    popUntil(predicate) {
+      if (this.stack?.history) return this.stack.popUntil(predicate);
+      const match = typeof predicate === 'function' ? predicate : key => key === predicate;
+      const size = this.backStack.length;
+      while (this.backStack.length > 1 && !match(this.backStack.at(-1))) this.backStack.pop();
+      return size !== this.backStack.length;
+    }
   }
   function NavDisplay(p) {
     const stack = element('mx-stack');
     const controller = p.navController ?? new NavController(p.backStack);
     const path = controller.backStack;
-    const pages = new Map();
-    const entry = (key,content) => {
-      const page = div('mx-scroll',content);
-      page.dataset.page = key;
-      pages.set(key,page);
+    const routes = new Map();
+    const entry = (type,options,content) => {
+      if (content != null) options = {...options,content};
+      else if (options?.content == null || options instanceof Node) options = {content:options};
+      routes.set(type,options);
     };
     if (typeof p.content === 'function') p.content({entry});
     else for (const [key,content] of Object.entries(p.content)) entry(key,content);
-    if (!path?.length || path.some(key => !pages.has(key))) throw RangeError('NavDisplay requires registered initial pages');
-    stack.append(pages.get(path[0]),...[...pages.values()].filter(page => page.dataset.page !== path[0]));
+    const describe = key => {
+      const route = routes.get(key.type ?? key);
+      if (!route) throw RangeError(`Unregistered route: ${key.type ?? key}`);
+      const id = route.contentKey?.(key) ?? (typeof key === 'object' ? JSON.stringify(key) : key);
+      return {route,id:String(id)};
+    };
+    function validate(keys) {
+      if (!keys.length) throw RangeError('NavDisplay requires an initial page');
+      const ids = keys.map(key => describe(key).id);
+      if (new Set(ids).size !== ids.length) throw RangeError('NavDisplay requires unique content keys');
+    }
+    validate(path);
+    stack.createPage = (key,active) => {
+      const {route,id} = describe(key);
+      if (active.some(page => page.dataset.page === id)) throw RangeError(`Duplicate content key: ${id}`);
+      const {content,transition,swipeDismiss} = route;
+      if (content instanceof Node && active.some(page => page.contains(content))) throw TypeError('Use a content function for multiple route instances');
+      const metadata = {...route.metadata};
+      const prefix = 'top.yukonga.miuix.kmp.nav.';
+      if (transition != null) metadata[prefix+'transition'] = transition;
+      if (swipeDismiss != null) metadata[prefix+'swipeDismiss'] = swipeDismiss;
+      const page = div('mx-scroll',typeof content === 'function' ? content(key,metadata) : content);
+      page.navKey = key;
+      page.metadata = metadata;
+      page.dataset.page = id;
+      attr(page,'data-transition',metadata[prefix+'transition']);
+      attr(page,'data-swipe',metadata[prefix+'swipeDismiss']);
+      stack.append(page);
+      M.init(page);
+      return page;
+    };
+    stack.restorePages = (keys=path) => {
+      validate(keys);
+      return keys.map(key => stack.history.find(page => page.dataset.page === describe(key).id) ?? stack.createPage(key,[]));
+    };
     stack.toggleAttribute('fullscreen',!!p.fullscreen);
     stack.toggleAttribute('browser-history',!!p.browserHistory);
     attr(stack,'data-transition',p.transition);
@@ -1070,11 +1300,12 @@
     css(stack,'--mx-nav-radius',effects.enableCornerClip === false ? '0px' : px(effects.cornerClipRadius));
     controller.stack = stack;
     stack.onBackRequest = p.onBack;
-    stack.initialPages = [...path];
+    stack.initialPages = path;
     stack.addEventListener('navigate',e => {
       if (e.target !== stack) return;
-      path.splice(0,path.length,...stack.history.map(page => page.dataset.page));
-      p.onNavigate?.(e.detail);
+      path.splice(0,path.length,...stack.history.map(page => page.navKey));
+      const current = stack.history.at(-1);
+      p.onNavigate?.(current.navKey,current.metadata);
     });
     return configure(stack,p);
   }
@@ -1216,13 +1447,24 @@
   }
   function MiuixWindow(p) {
     const win = element('dialog','mx-window');
-    const properties = p.properties ?? {};
+    const properties = M.MiuixWindowProperties(p.properties);
+    const state = p.state;
+    const size = state?.size, position = state?.position;
+    css(win,'width',px(size?.width));
+    css(win,'height',px(size?.height));
+    if (position?.x != null && position.y != null) {
+      Object.assign(win.style,{inset:'auto',left:px(position.x),top:px(position.y),margin:'0'});
+    }
+    win.classList.toggle('mx-maximized',state?.placement === 'Maximized');
+    win.classList.toggle('mx-minimized',!!state?.isMinimized);
+    if (p.transparent) win.style.backgroundColor = 'transparent';
+    if (p.alwaysOnTop) win.style.zIndex = '1000';
     if (p.visible !== false) win.dataset.mxShow = '';
     if (p.resizable === false) win.style.resize = 'none';
     if (properties.moveable === false) win.dataset.fixed = '';
     css(win,'min-width',px(properties.minSize?.width));
     css(win,'min-height',px(properties.minSize?.height));
-    append(win,p.content);
+    append(win,typeof p.content === 'function' ? p.content(win) : p.content);
     if (p.title != null) attr(win,'aria-label',p.title);
     if (!win.querySelector(':scope > .mx-caption') && properties.captionBarHeight !== 0) {
       win.prepend(M.MiuixCaptionBar({content:span('mx-grow',p.title ?? 'Untitled')}));
@@ -1236,10 +1478,56 @@
         caption.append(M.MiuixCaptionButtonClose());
       }
     }
-    win.addEventListener('close',() => { p.onCloseRequest?.(); p.onVisibleChange?.(false); });
-    return configure(win,{...p,visible:undefined});
+    for (const button of caption?.querySelectorAll('button') ?? []) css(button,'height',px(properties.captionButtonHeight));
+    if (p.onCloseRequest) win.addEventListener('close',() => p.onCloseRequest());
+    for (const type of ['keydown','keyup']) {
+      for (const [handler,capture] of [[p.onPreviewKeyEvent,true],[p.onKeyEvent,false]]) {
+        if (handler) win.addEventListener(type,e => {
+          if (handler(e)) { e.preventDefault(); e.stopPropagation(); }
+        },capture);
+      }
+    }
+    if (state || p.onVisibleChange) {
+      const sync = () => {
+        if (!state || !win.open) return;
+        state.isMinimized = win.classList.contains('mx-minimized');
+        state.placement = win.classList.contains('mx-maximized') ? 'Maximized' : 'Floating';
+        if (state.isMinimized || state.placement !== 'Floating') return;
+        const {width,height,x,y} = win.getBoundingClientRect();
+        state.size = {width,height};
+        state.position = {x,y};
+      };
+      const resize = state && new ResizeObserver(sync);
+      if (state) win.addEventListener('lostpointercapture',sync);
+      new MutationObserver(records => {
+        if (records.some(r => r.attributeName === 'open')) {
+          if (win.open) resize?.observe(win);
+          else resize?.disconnect();
+          p.onVisibleChange?.(win,win.open);
+        }
+        sync();
+      }).observe(win,{attributes:true,attributeFilter:['open','class']});
+    }
+    if (p.onResizeEdgeChange && p.resizable !== false) {
+      win.addEventListener('pointerdown',e => {
+        if (e.target !== win || win.matches('.mx-minimized,.mx-maximized')) return;
+        const rect = win.getBoundingClientRect(), rtl = win.matches(':dir(rtl)');
+        if (rect.bottom-e.clientY > 16 || (rtl ? e.clientX-rect.left : rect.right-e.clientX) > 16) return;
+        p.onResizeEdgeChange(win,rtl ? 'BottomLeft' : 'BottomRight');
+        const events = new AbortController();
+        for (const type of ['pointerup','pointercancel']) window.addEventListener(type,() => {
+          events.abort();
+          p.onResizeEdgeChange(win,'None');
+        },{signal:events.signal});
+      });
+    }
+    configure(win,{...p,visible:undefined});
+    p.init?.(win);
+    return win;
   }
-  Object.assign(M,{MiuixWindow,MiuixDialogWindow:MiuixWindow,MiuixWindowProperties:(p={}) => ({captionBarHeight:32,...p}),
+  Object.assign(M,{MiuixWindow,MiuixDialogWindow:MiuixWindow,
+    WindowResizeEdge:enumeration('None Left Top Right Bottom TopLeft TopRight BottomLeft BottomRight'),
+    MiuixWindowProperties:(p={}) => ({captionBarHeight:32,captionButtonHeight:32,captionButtonsVisible:true,minimizeButtonEnabled:true,maximizeOrRestoreButtonEnabled:true,moveable:true,...p}),
     MiuixCaptionBar:p => box(p,'mx-caption'),WindowDraggableArea:(p={}) => box(p,'mx-caption'),
     MiuixCaptionButton:p => captionButton(p),MiuixCaptionButtonClose:(p={}) => captionButton(p,'close','×'),
     MiuixCaptionButtonMinimize:(p={}) => captionButton(p,'minimize','−'),
@@ -1257,10 +1545,15 @@
   function blur(p={},progressive=false) {
     return el => {
       if (p.enabled === false) return;
+      if (p.shape) configure(el,{shape:p.shape});
+      if (p.backdrop && p.contentBlendMode === 'DstIn') {
+        el.classList.add('mx-blur-text');
+        el.mxTexture = p;
+        return;
+      }
       el.classList.add(progressive ? 'mx-progressive-blur' : 'mx-blur');
       const radius = typeof p === 'number' ? p : p.blurRadius ?? p.blurRadiusX ?? M.BlurDefaults.BlurRadius;
       css(el,'--mx-blur',px(radius));
-      if (p.shape) configure(el,{shape:p.shape});
     };
   }
   const Modifier = {
@@ -1268,6 +1561,8 @@
     padding:insideMargin => el => { el.style.padding = padding(insideMargin); },
     size:size => el => { el.style.width = el.style.height = px(size); },
     fillMaxWidth:() => el => { el.style.width = '100%'; },
+    fillMaxSize:() => el => { el.style.width = el.style.height = '100%'; },
+    layerBackdrop:backdrop => el => { el.mxBackdrop = backdrop; },
     glass:glassSurface,
     glassPanel:(p={}) => el => { el.classList.add('mx-panel'); glassSurface(p)(el); },
     glassShadow:p => el => configure(el,typeof p === 'string' ? {shadow:p} : p),
