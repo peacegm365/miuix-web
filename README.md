@@ -5,9 +5,17 @@
 
 基于 [Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc07` 的非官方 OS4 玻璃与通用控件移植版。使用原生 HTML、CSS 和 JavaScript，不依赖 Compose 或前端框架。
 
-> **1.0.0rc5 · 候选版**，版本独立于上游。下载：[GitHub Releases](https://github.com/peacegm365/miuix-web/releases/tag/v1.0.0rc5) · [GitLab Releases](https://gitlab.com/FengGuan/miuix-web/-/releases/v1.0.0rc5)。运行时用 `Miuix.version` 核对版本。
+> **1.0.0rc6 · 候选版**，版本独立于上游。下载：[GitHub Releases](https://github.com/peacegm365/miuix-web/releases/tag/v1.0.0rc6) · [GitLab Releases](https://gitlab.com/FengGuan/miuix-web/-/releases/v1.0.0rc6)。运行时用 `Miuix.version` 核对版本。
 
-## 本版更新
+## 1.0.0rc6 发布内容
+
+- 新增可选的 [Compose 风格 DOM API](#从官方-compose-迁移设置页)，可用与官方同名的函数构建设置项、导航、弹窗和主题，也可在已有 HTML 中只挂载一张卡片。
+- 对齐设置行布局、单选和复选位置及滑块反馈。打开演示页的「通用」，对照 [demo.js](demo.js) 的 `initCommon()` 查看亮度和自动调节范围的实现。
+- 新增 `Transforms`、`Hsv`、`OkHsv`、`OkLab`、`OkLch` 等颜色转换接口，更新迁移指南和 [开发 Skill](.claude/skills/miuix-web/SKILL.md)。
+
+**从 rc5 升级**：按[离线更新](#离线更新)替换整套运行库，已有 HTML 无需改写。仅在使用新接口时引入 `miuix-compose.js`，不要将它与旧版脚本混用。
+
+## 1.0.0rc5 发布内容
 
 - 修复下拉菜单展开时文字错位、按钮收起时跳动和快速开合时动画重置。长列表在面板内滚动，二级菜单从对应行展开。
 - 对照上游调整开关弹簧、复选框、单选按钮、角标及禁用色。开关切换中再次拖动会接续当前滑块位置。
@@ -31,7 +39,8 @@
 | `symbols.js`、`miuix-symbol.js` | 可选的可变字重图标与 `<mx-symbol>` |
 | `miuix-controls.js` | 开关拖动、区间滑块、滚轮、卡片长按、行内搜索、滚动条、下拉刷新、页面栈、浮窗与底部面板手势 |
 | `miuix-color.js` | 调色板、颜色空间转换、颜色选择器 |
-| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏使用默认玻璃样式和精简图标集；首次进入「通用」「材质」或「OS4」时加载玻璃模块，其中「通用」和「OS4」还会加载颜色模块。打开「图标」时才加载完整的 `symbols.js` |
+| `miuix-compose.js` | 可选的 [Compose 风格 API](#从官方-compose-迁移设置页)，在所需功能模块之后、业务脚本之前加载。rc6 起随控件库提供 |
+| `demo.css`、`demo.js`、`demo-symbols.js` | 仅供展示页使用。首屏使用默认玻璃样式和精简图标集；「通用」「材质」「OS4」按需加载玻璃模块，「通用」「OS4」还加载颜色模块。仅「通用」加载 `miuix-compose.js`，仅「图标」加载完整的 `symbols.js` |
 
 ### OS4 控件对应表
 
@@ -146,7 +155,7 @@
 使用构建工具的项目可以像官方 Gradle 依赖一样锁定控件库版本。下载对应的 `.tgz` 放入项目的 `vendor/`，运行以下命令（本地包，不依赖公共 npm 仓库）：
 
 ```sh
-npm install --offline ./vendor/miuix-web-1.0.0-rc.5.tgz
+npm install --offline ./vendor/miuix-web-1.0.0-rc.6.tgz
 ```
 
 在浏览器应用入口按需引入，使用上面的 HTML 标记，不再重复加载 `<link>` 和 `<script>`：
@@ -157,7 +166,7 @@ import 'miuix-web';
 import 'miuix-web/miuix-controls.js';
 ```
 
-升级时换成新版文件名重新安装并构建，保留 `vendor/` 中被引用的包和项目锁文件。Web 版本 `1.0.0rc5` 在 npm 中表示为 `1.0.0-rc.5`，两者是同一套代码。纯 HTML / WebView 项目仍可直接使用 ZIP。
+升级时换成新版文件名重新安装并构建，保留 `vendor/` 中被引用的包和项目锁文件。Web 版本 `1.0.0rc6` 在 npm 中表示为 `1.0.0-rc.6`，两者是同一套代码。纯 HTML / WebView 项目仍可直接使用 ZIP。
 
 ### 从源码打包
 
@@ -190,7 +199,84 @@ import 'miuix-web/miuix-controls.js';
 </div>
 ```
 
-行内按 DOM 顺序放前置图标、`.mx-grow` 标题、末尾操作和可选的 `.mx-row-bottom` 整行内容。复选框和单选框可放在标题前后，`data-hold` 保留按下底色。滑块由 `input` 事件更新。脚本直接修改数值后调用 `Miuix.updateSlider(input)`。
+行内按 DOM 顺序放前置图标、`.mx-grow` 标题、末尾操作和可选的 `.mx-row-bottom` 整行内容。滑块由 `input` 事件更新。脚本直接修改数值后调用 `Miuix.updateSlider(input)`。
+
+### 从官方 Compose 迁移设置页
+
+使用 rc6 控件库 ZIP 时，在快速开始示例的 `</head>` 前追加以下两个外部脚本。已有 HTML 可保留，业务代码放在页面旁的 `settings.js`，不要用紧随 `defer` 脚本的普通内联脚本直接访问 `Miuix`。
+
+```html
+<script defer src="miuix/miuix-compose.js"></script>
+<script defer src="settings.js"></script>
+```
+
+使用离线 npm 包时，在核心和所需扩展之后写 `import 'miuix-web/miuix-compose.js';`，无需上述脚本标签。两种方式都从 `window.Miuix` 取组件，不使用具名模块导入。
+
+以下 `settings.js` 示例使用快速开始中的 `body.miuix`。若只想把设置项加到某个区域，可把 `document.body` 换成该区域的 DOM 节点。
+
+```js
+const {mount, SmallTitle, GlassCard, SwitchPreference, GlassDropdownPreference,
+       SliderPreference, GlassDialog, GlassDialogButton, ArrowPreference} = Miuix;
+const prefs = {enabled: true, mode: 0, volume: 60};
+const info = GlassDialog({title: '关于提醒', summary: '仅在应用运行时提醒。',
+  content: () => GlassDialogButton({role: 'Primary', content: '知道了', onClick: () => info.close()})});
+mount(document.body, SmallTitle({text: '通知'}), GlassCard({content: () => [
+  SwitchPreference({title: '启用通知', checked: prefs.enabled,
+    onCheckedChange: checked => { prefs.enabled = checked; }}),
+  GlassDropdownPreference({title: '提醒方式', items: ['声音', '静默'], selectedIndex: prefs.mode,
+    onSelectedIndexChange: index => { prefs.mode = index; }}),
+  SliderPreference({title: '音量', value: prefs.volume, valueRange: [0, 100], steps: 99,
+    valueText: n => `${n}%`, onValueChange: n => { prefs.volume = n; }}),
+  ArrowPreference({title: '关于提醒', onClick: () => info.showModal()})
+]}), info);
+```
+
+#### 按功能选择模块
+
+`miuix-compose.js` 创建 DOM，不会自动加载扩展。以下是 `miuix.css`、`miuix.js` 和适配层之外的依赖：
+
+| 功能与示例 | 额外模块 |
+| --- | --- |
+| [设置项与反馈](.claude/skills/miuix-web/references/controls.md)：普通开关点击、单滑块、`SnackbarHost` | 无。开关拖动、`RangeSliderPreference` 和 `NumberPicker` 需 `miuix-controls.js` |
+| [导航、刷新与滚动](.claude/skills/miuix-web/references/navigation.md)：`NavDisplay`、`PullToRefresh`、`VerticalScrollBar` | `miuix-controls.js` |
+| [菜单与弹层](.claude/skills/miuix-web/references/overlays.md)：`GlassDropdownPreference`、`GlassDialog` | 无。底部面板手势、行内搜索展开和浮窗拖动需 `miuix-controls.js` |
+| [主题与颜色](.claude/skills/miuix-web/references/appearance.md)：`ThemeController`、`ColorPicker` | 普通明暗切换无额外依赖；`keyColor`、取色和颜色转换需 `miuix-color.js` |
+| `Icon` 符号、玻璃材质预设 | 符号用 `symbols.js` → `miuix-symbol.js`；材质用 `glassPresets.js` → `miuix-glass.js`。默认 `GlassCard` 不需要加载材质预设 |
+
+#### 参数、状态与回调
+
+- **调用与状态**：参数用对象，`content`、`startAction`、`endActions` 等槽位可传节点、文本、数组或返回它们的函数。字符串按文字处理，不解析 HTML。`mount(parent, ...children)` 追加并初始化，处理初始 `show`，返回父节点。需要操作组件时，像上面的 `info` 一样先保存组件本身。部分组合返回 `DocumentFragment`，挂载后子节点会移入父容器。
+- **更新与保存**：没有 Compose 自动重组。上例回调接收布尔值、选项索引或数值，不是 DOM 事件。修改 `prefs` 不会反向刷新控件，也不要反复挂载整页。若只在滑动结束时保存，保留 `onValueChange` 更新 `prefs.volume`，再在 `onValueChangeFinished()` 中读取它；结束回调不传新值。
+- **尺寸与控件**：数值尺寸用 CSS px，`modifier` 可用样式对象或 `Modifier.then(Modifier.fillMaxWidth(), Modifier.padding(16))`。区间和双滑块值用 `[min, max]`；`steps` 表示两个端点之间的档位数。`CheckboxLocation.End`、`RadioButtonLocation.End` 可将控件放到行尾；同组单选传相同的 `name`。`Icon({imageVector: MiuixIcons.Symbol.Search})` 需要加载符号数据与组件脚本。
+- **主题**：`const controller = new Miuix.ThemeController({colorSchemeMode: 'System'})`，把它传给 `Miuix.MiuixTheme({controller, content})` 并挂载，设置 `controller.colorSchemeMode = 'Dark'` 切换。也可传 `colors: Miuix.lightColorScheme({primary: '#005ebb'})`。组件可引用 `Miuix.MiuixTheme.colorScheme.primary` 等 CSS 变量。Monet 模式用 `keyColor` 和颜色模块近似，不读取系统壁纸。
+- **颜色**：`miuix-color.js` 提供 `Transforms`、`Hsv`、`OkHsv`、`OkLab`、`OkLch`，颜色字符串使用 `#RRGGBB` / `#RRGGBBAA`。如 `Miuix.toHsv('#3482ff').toColor(0.5)`。`Hsv` 的 S/V 为百分数，`OkHsv` 三通道为 0–1；`HsvHueSlider` 输入角度，回调返回 0–1，`OkLabAChannelSlider` 和 B 通道范围是 −0.3 到 0.3。原有 `Miuix.color` 保持 CSS 色彩转换约定，与上游 `Transforms` 的 Lab 输入不同。
+- **浮层与反馈**：菜单可传 `entry: Miuix.DropdownEntry({items: [{text: '排序', children: [{text: '名称', onClick: sortByName}]}]})`。弹窗使用 DOM `showModal()` / `close()`，`onDismissRequest` 在关闭后通知，`onDismissFinished` 在动画结束后调用。`new Miuix.SnackbarHostState()` 传入 `SnackbarHost({state})`，`await state.showSnackbar('已保存', '撤销')` 返回 `ActionPerformed` 或 `Dismissed`。
+- **导航**：`const nav = Miuix.rememberNavController('home')`，挂载 `Miuix.NavDisplay({navController: nav, content: {home: homeView, detail: detailView}})`。视图可为函数；也可用 `content: ({entry}) => { entry('home', homeView); entry('detail', detailView); }`。用 `nav.push('detail')` / `nav.pop()` / `nav.replace(key)` / `nav.popUntil(predicate)` 操作。Web 使用唯一字符串页名，每个页面保留一份 DOM；再次进入栈中已有页会退回该页。`browserHistory` 只适合一个顶层页面栈。
+
+**适配范围**：上表的 23 个 Glass 组件和通用、Preference 组件均有同名 JS 入口，部分重载合并；参数以 [miuix-compose.js](miuix-compose.js) 实际读取的字段为准，不是 Kotlin 二进制兼容层。原生 `CompositionLocal`、`ProvideDisplayCutoutFix`、`WindowNavigationEventScope`、预测返回、着色器和系统窗口等没有直接等价实现。使用 CSS 安全区、浏览器事件、内嵌浮窗和滤镜代替；不包含 OS3。
+
+**直接使用 HTML**：保留业务状态，把 `SmallTitle`、`Card` 和每个 `Preference` 分别映射为 `.mx-subtitle`、`.mx-card` 和 `.mx-row`。普通卡片用 `.mx-card`，只有 `GlassCard` 才加 `.mx-glass`。
+
+| 官方参数或回调 | HTML / JavaScript 对应写法 |
+| --- | --- |
+| `BasicComponent(title, summary)` | `.mx-grow` 内放标题和可选的 `.mx-summary`；省略摘要时不需要占位 |
+| `startAction` / `endActions` / `bottomAction` | 标题前的图标、标题后的操作、最后一个 `.mx-row-bottom`。`ArrowPreference` 用 `button.mx-row.mx-arrow`，箭头自动随 RTL 翻转 |
+| `enabled = false` / `holdDownState = true` | 给实际的 `button` 或 `input` 加 `disabled`；`data-hold` 只保留按下反馈，不改变选中状态 |
+| `SwitchPreference(checked, onCheckedChange)` | `label.mx-row` 末尾放 `.mx-switch`，监听输入的 `change` 读取 `checked`。无需再给整行绑定切换事件 |
+| `CheckboxPreference` / `RadioButtonPreference` | 默认 `Start`：把 `.mx-check` 或 `.mx-radio` 放在标题前；`End` 放在标题后。同组单选共用 `name`，选中状态用 `checked` |
+| `SliderPreference(valueRange, steps, valueText)` | 显式设置 `min`、`max`。官方 `steps` 是中间档位数，HTML `step` 是间隔：`(max - min) / (steps + 1)`；连续值用 `step="any"`。用 `output[for]` 显示当前值 |
+| `onValueChange` / `onValueChangeFinished` | 用 `input` 实时预览，`change` 在用户确认新值时保存；数值用 `valueAsNumber` 读取 |
+
+例如 `SliderPreference(valueRange = 0f..1f, steps = 3)` 对应 0、0.25、0.5、0.75、1 五档。刻度显示与取值间隔分别设置：
+
+```html
+<label class="mx-row">
+  <span class="mx-grow">透明度<span class="mx-summary">调整面板背景</span></span>
+  <output for="opacity"></output>
+  <input class="mx-slider" id="opacity" type="range" min="0" max="1" step="0.25"
+         value="0.5" data-mx-points="0.25,0.5,0.75">
+</label>
+```
 
 ### 设置入口与全屏二级页面
 

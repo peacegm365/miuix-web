@@ -2,7 +2,27 @@
 
 `data-mx-open` 填目标元素的唯一 ID，不带 `#`。声明式触发与手动打开二选一。触发器和目标放在同一个 `.miuix` 根节点下。
 
-## 从设置行选择
+## 用 Compose 风格 API 选择与确认
+
+加载 `miuix-compose.js`。下例将两项挂到 `.miuix` 内的 `#settings`；`mode` 保存索引，不依赖界面文案。
+
+```js
+const {mount, GlassDropdownPreference, GlassDialog, GlassDialogButton, ArrowPreference} = Miuix;
+let mode = 0;
+const info = GlassDialog({title: '提醒说明', summary: '静默时只显示消息。',
+  content: GlassDialogButton({role: 'Primary', content: '知道了', onClick: () => info.close()})});
+mount(document.querySelector('#settings'),
+  GlassDropdownPreference({title: '提醒方式', items: ['声音', '静默'], selectedIndex: mode,
+    onSelectedIndexChange: index => { mode = index; }}),
+  ArrowPreference({title: '提醒说明', onClick: () => info.showModal()}), info);
+```
+
+- `GlassDropdownPreference` 返回触发行，已关联菜单，不再手动调用 `openMenu`。要改为对话框选择，传 `dialogButtonString: '取消'`。级联菜单用 `entry: Miuix.DropdownEntry({items: [...]})`，父项用 `children`，实际操作放在叶项 `onClick`。
+- `GlassDialog` 和 `GlassBottomSheet` 返回原生 `dialog`。`show: true` 在 `mount` 时打开；之后调用 `showModal()` / `close()`。`onDismissRequest` 在关闭后通知，不是确认或拦截回调。只在确认按钮的 `onClick` 中执行确认逻辑；退出动画结束后的清理放在 `onDismissFinished`。
+- `MiuixWindow` 是网页内非模态浮窗，默认挂载即显示。需稍后打开时传 `visible: false`，挂载后用 `show()`。标题栏拖动和面板手势需要 `miuix-controls.js`。
+- 行内搜索用 `SearchBar`，`onQueryChange(text)` 更新结果，`onSearch(text)` 处理回车，`content` 放应用维护的结果节点。全屏搜索用 `GlassSearchOverlay`。
+
+## 用 HTML 从设置行选择
 
 ```html
 <button type="button" class="mx-row" id="sortTrigger" data-mx-open="sortMenu" aria-haspopup="menu">

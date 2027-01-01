@@ -30,7 +30,32 @@
 
 `.mx-navigation` 默认每项同时显示图标和文字；`data-display="icons"` 仅显示图标，`data-display="selected"` 仅显示选中项文字。即便文字不可见，也保留 `.mx-label` 作为名称。
 
-## 逐级进入与返回
+## 用 NavDisplay 管理二级页
+
+加载 `miuix-controls.js` 和 `miuix-compose.js`。下面的 `#app` 是 `.miuix` 内已挂载的空容器：
+
+```js
+const {mount, rememberNavController, NavDisplay, ArrowPreference, Button} = Miuix;
+const nav = rememberNavController('home');
+mount(document.querySelector('#app'), NavDisplay({
+  navController: nav, fullscreen: true,
+  content: {
+    home: () => ArrowPreference({title: '设置', onClick: () => nav.push('settings')}),
+    settings: () => Button({content: '返回', onClick: () => nav.pop()})
+  }
+}));
+```
+
+- 初始栈的每个字符串页名都要在 `content` 中注册。页面在构造时创建，返回后沿用原节点；不要把页面函数当作每次进入的回调。需要响应切页时用 `onNavigate`。
+- `push` 到栈中已有页会退回该页。替换栈顶用 `nav.replace(key)`，退回指定页用 `nav.popUntil(key => key === 'home')`。不要直接改 `nav.backStack`。
+- 只有接管浏览器历史的主栈才传 `browserHistory: true`。WebView 的系统返回需宿主配合，不等同于原生预测返回。
+
+## 刷新和滚动条
+
+- `PullToRefresh` 的 `onRefresh` 收到完成函数，不是 DOM 事件。给刷新区设置高度；异步加载在 `finally` 中调用 `done()`，失败也要结束刷新。直接使用 `<mx-refresh>` 时改用 `event.detail.done()`。
+- `VerticalScrollBar({content: list, maxHeight: 320})` 把列表节点放进滚动条容器，挂载返回的容器即可。横向用 `HorizontalScrollBar`。`isFadeEnabled: false` 保持可见，`interactive: false` 禁止拖动。
+
+## 用 HTML 逐级进入与返回
 
 ```html
 <mx-stack fullscreen>

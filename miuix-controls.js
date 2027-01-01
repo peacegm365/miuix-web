@@ -46,13 +46,14 @@
     const rect = group.getBoundingClientRect();
     const min = Number(low.min || 0), max = Number(low.max || 100);
     const rtl = getComputedStyle(group).direction === 'rtl';
+    const size = Number(group.dataset.mxThumbSize || 28);
     const valueAt = e => {
       const distance = rtl ? rect.right - e.clientX : e.clientX - rect.left;
-      return min + clamp((distance - 14) / (rect.width - 28), 1) * (max - min);
+      return min + clamp((distance - size/2) / (rect.width - size), 1) * (max - min);
     };
     const mid = (low.valueAsNumber + high.valueAsNumber) / 2;
     const input = valueAt(event) < mid ? low : high;
-    if (input.disabled) return;
+    if (input.matches(':disabled')) return;
     event.preventDefault();
     group.setPointerCapture(event.pointerId);
     input.classList.add('mx-dragging');
@@ -103,7 +104,7 @@
         option.tabIndex = -1;
         option.setAttribute('role','option');
         if (i < this.base || i >= this.base+this.count) option.setAttribute('aria-hidden','true');
-        option.textContent = labels?.[index] ?? String(index+this.min).padStart(digits,'0');
+        option.textContent = this.label?.(index+this.min) ?? labels?.[index] ?? String(index+this.min).padStart(digits,'0');
         option.onclick = () => this.select(index);
         this.list.append(option);
       }
@@ -183,13 +184,18 @@
       const sync = () => {
         const size = horizontal ? view.clientWidth : view.clientHeight;
         const total = horizontal ? view.scrollWidth : view.scrollHeight;
-        const track = size-8;
+        const pad = this.trackPadding ?? 4;
+        const track = size-2*pad;
         thumb.hidden = total <= size || track <= 0;
         if (thumb.hidden) return;
-        const len = Math.min(track,Math.max(36,track*size/total));
-        ratio = (track-len)/(total-size);
+        const len = Math.min(track,Math.max(this.thumbMinLength ?? 36,track*size/total));
+        const reverse = this.hasAttribute('reverse');
+        ratio = (track-len)/(total-size)*(reverse ? -1 : 1);
+        const sign = horizontal && view.matches(':dir(rtl)') ? -1 : 1;
+        const pos = view[offset]*ratio + (reverse ? sign*(track-len) : 0);
+        thumb.style[horizontal ? 'insetInlineStart' : 'insetBlockStart'] = pad+'px';
         thumb.style[horizontal ? 'width' : 'height'] = len+'px';
-        thumb.style.transform = `translate${horizontal ? 'X' : 'Y'}(${view[offset]*ratio}px)`;
+        thumb.style.transform = `translate${horizontal ? 'X' : 'Y'}(${pos}px)`;
         thumb.classList.add('mx-visible');
         clearTimeout(this.fade);
         if (!this.hasAttribute('persistent')) this.fade = setTimeout(() => thumb.classList.remove('mx-visible'),1000);
@@ -221,11 +227,12 @@
 
   customElements.define('mx-refresh', class extends HTMLElement {
     connectedCallback() {
-      const threshold = Number(this.getAttribute('threshold') ?? 112);
+      let threshold = Number(this.getAttribute('threshold') ?? 112);
       if (!(threshold > 0 && Number.isFinite(threshold))) throw RangeError('Expected positive threshold');
       let start;
       this.ontouchstart = e => {
         if (e.touches.length !== 1 || this.hasAttribute('disabled')) return this.ontouchcancel();
+        if (this.refreshFraction && !this.hasAttribute('threshold')) threshold = this.clientHeight*this.refreshFraction || 112;
         if (this.scrollTop <= 0 && this.getAttribute('aria-busy') !== 'true') start = e.touches[0].clientY;
       };
       this.ontouchmove = e => {
@@ -240,6 +247,7 @@
       };
       this.ontouchcancel = () => {
         start = undefined;
+        if (this.hasAttribute('data-pulling')) emit(this,'pullprogress',0);
         this.removeAttribute('data-pulling');
         this.removeAttribute('data-ready');
         this.style.removeProperty('--pull');
@@ -275,12 +283,12 @@
       this.fullscreen = this.hasAttribute('fullscreen');
       this.browserHistory = this.hasAttribute('browser-history');
       this.history = [];
-      this.restore(this.browserHistory && history.state);
+      this.restore((this.browserHistory && history.state?.mxPages) ? history.state : {mxPages:this.initialPages});
       this.onclick = e => {
         const link = e.target.closest('[data-go],[data-replace],[data-back]');
         if (!link || link.closest('mx-stack') !== this) return;
         if (link.dataset.back) this.popUntil(link.dataset.back);
-        else if (link.hasAttribute('data-back')) this.back();
+        else if (link.hasAttribute('data-back')) this.requestBack();
         else if (link.dataset.replace) this.replace(link.dataset.replace);
         else this.push(link.dataset.go,link);
       };
@@ -331,7 +339,7 @@
           this.onpointermove = this.onpointerup = this.onlostpointercapture = null;
           if (end.timeStamp-last > 100) velocity = 0;
           const commit = Math.abs(velocity) >= 1 ? velocity > 0 : progress >= .5;
-          if (end.type === 'pointerup' && commit && this.back(progress)) return;
+          if (end.type === 'pointerup' && commit && this.requestBack(progress)) return;
           if (!progress || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.finishMotion();
           const timing = {duration:220,easing,fill:'both'};
           const animations = [page.animate({transform:'none'},timing)];
@@ -416,6 +424,13 @@
       history.go(-levels);
       return true;
     }
+    requestBack(progress = 0) {
+      if (!this.onBackRequest) return this.back(progress);
+      if (this.history.length < 2) return false;
+      const current = this.history.at(-1);
+      this.onBackRequest();
+      return this.pendingBack != null || this.history.at(-1) !== current;
+    }
     back(progress = 0) {
       if (this.history.length < 2 || this.pendingBack != null) return false;
       if (this.browserHistory) return this.goBack(1,progress);
@@ -485,6 +500,10 @@
       this.initialized = true;
     }
     disconnectedCallback() { clearTimeout(this.timer); }
+    springAnimateToPage(target) {
+      const page = this.children[target];
+      if (page) this.select(page,matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+    }
     select(page,behavior = 'auto') {
       const index = [...this.children].indexOf(page);
       const sign = this.matches(':dir(rtl)') ? -1 : 1;
@@ -552,7 +571,7 @@
     if (document.querySelector('dialog[open]') || (CSS.supports('selector(:popover-open)') && document.querySelector(':popover-open'))) return;
     let local = e.target.closest('mx-stack') || document.querySelector('mx-stack[fullscreen]');
     while (local) {
-      if (local.back()) return e.preventDefault();
+      if (local.requestBack()) return e.preventDefault();
       local = local.parentElement.closest('mx-stack');
     }
   });
@@ -683,6 +702,7 @@
     const button = target.closest('[data-window]');
     if (!button) return;
     const win = button.closest('.mx-window');
+    if (!win) return;
     switch (button.dataset.window) {
       case 'close': win.close(); break;
       case 'minimize': win.classList.toggle('mx-minimized'); break;
@@ -698,7 +718,7 @@
     const bar = e.target.closest('.mx-caption');
     if (!bar || !e.isPrimary || e.button || e.target.closest('button')) return;
     const win = bar.closest('.mx-window');
-    if (win.matches('.mx-maximized,.mx-minimized')) return;
+    if (!win || win.hasAttribute('data-fixed') || win.matches('.mx-maximized,.mx-minimized')) return;
     bar.setPointerCapture(e.pointerId);
     windowSize.observe(win);
     const rect = win.getBoundingClientRect();

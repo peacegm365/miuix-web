@@ -1,4 +1,4 @@
-// Apache-2.0 · Miuix color/Transforms.kt, with a numerical sRGB gamut boundary.
+// Apache-2.0 · Miuix color/core/Transforms.kt adapted to JavaScript.
 (() => {
   const clamp = x => Math.max(0,Math.min(1,x));
   const gamma = x => x <= .0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055;
@@ -11,8 +11,7 @@
       -1.2684380046*l+2.6097574011*m-.3413193965*s,
       -.0041960863*l-.7034186147*m+1.707614701*s];
   }
-  function rgbToLab(rgb) {
-    const [r,g,b] = rgb.map(linear);
+  function rgbToLab([r,g,b]) {
     const l = Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
     const m = Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
     const s = Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
@@ -24,14 +23,23 @@
     return (k-.206 + Math.sqrt((k-.206)**2+.12*k))/2;
   }
   function gamut(a,b) {
-    let low=0, high=1;
-    for (let i=0;i<20;i++) {
-      const c=(low+high)/2;
-      if (Math.min(...labToLinear(1,a*c,b*c)) < 0) high=c;
-      else low=c;
-    }
-    const peak = Math.cbrt(Math.max(...labToLinear(1,a*low,b*low)));
-    return [low/(peak-1),1-.5/low];
+    // Transforms.computeMaxSaturation: choose the limiting channel first. The
+    // red polynomial has multiple roots near blue, so a minimum-RGB bisection
+    // can select the wrong cusp there.
+    const [k0,k1,k2,k3,k4,wl,wm,ws] = -1.88170328*a-.80936493*b > 1
+      ? [1.19086277,1.76576728,.59662641,.75515197,.56771245,4.0767416621,-3.3077115913,.2309699292]
+      : 1.81444104*a-1.19445276*b > 1
+        ? [.73956515,-.45954404,.08285427,.1254107,.14503204,-1.2684380046,2.6097574011,-.3413193965]
+        : [1.35733652,-.00915799,-1.1513021,-.50559606,.00692167,-.0041960863,-.7034186147,1.707614701];
+    let sat = k0+k1*a+k2*b+k3*a*a+k4*a*b;
+    const kl=.3963377774*a+.2158037573*b, km=-.1055613458*a-.0638541728*b, ks=-.0894841775*a-1.291485548*b;
+    const l=1+sat*kl, m=1+sat*km, s=1+sat*ks;
+    const f=wl*l**3+wm*m**3+ws*s**3;
+    const d=3*(wl*kl*l*l+wm*km*m*m+ws*ks*s*s);
+    const dd=6*(wl*kl*kl*l+wm*km*km*m+ws*ks*ks*s);
+    sat -= f*d/(d*d-.5*f*dd);
+    const peak = Math.cbrt(Math.max(...labToLinear(1,a*sat,b*sat)));
+    return [sat/(peak-1),1-.5/sat];
   }
   function scale(a,b,lv,cv) {
     const L=toeInv(lv), C=cv*L/lv;
@@ -59,7 +67,7 @@
       const h=!d ? 0 : v===r ? (g-b)/d : v===g ? (b-r)/d+2 : (r-g)/d+4;
       return [(h+6)%6*60,v ? d/v : 0,v];
     }
-    const [L,A,B]=rgbToLab(rgb);
+    const [L,A,B]=rgbToLab(rgb.map(linear));
     if (space==='OkLab') return [L,A,B];
     const c=Math.hypot(A,B), h=(Math.atan2(B,A)*180/Math.PI+360)%360;
     if (space==='OkLch') return [L,c,h];
@@ -71,6 +79,52 @@
   const hex = rgb => '#' + rgb.map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
   const channels = {HSV:'HSVA',OkHsv:'HSVA',OkLab:'Labα',OkLch:'LCHA'};
   Miuix.color = {toRGB,fromRGB};
+  // Transforms.kt feeds Color components directly into the Lab matrices. Keep the
+  // linearised CSS colour API separate so existing seed palettes do not change.
+  const degrees = h => (h%360+360)%360;
+  const rgb = color => {
+    if (!/^#[\da-f]{6}([\da-f]{2})?$/i.test(color)) throw TypeError('Expected #RRGGBB or #RRGGBBAA');
+    return color.slice(1).match(/../g).map(n => parseInt(n,16)/255);
+  };
+  const hueColors = (fn,steps=36) => Array.from({length:steps},(_,i) => fn(i/steps));
+  const T = Miuix.Transforms = {
+    rgbToOkLab:rgbToLab,okLabToRgb:lab => labToLinear(...lab).map(clamp),
+    okLabToOklch:([l,a,b]) => [l,Math.hypot(a,b),degrees(Math.atan2(b,a)*180/Math.PI)],
+    oklchToOkLab:([l,c,h]) => [l,c*Math.cos(h*Math.PI/180),c*Math.sin(h*Math.PI/180)],
+    normalizeOklch:(l,c,h) => [clamp(l),Math.max(0,Math.min(.4,c)),degrees(h)],
+    okLabToColor:(lab,alpha=1) => hex([...T.okLabToRgb(lab),alpha]),
+    oklchToColor:(l,c,h,alpha) => T.okLabToColor(T.oklchToOkLab(T.normalizeOklch(l,c,h)),alpha),
+    colorToOkLab:color => rgbToLab(rgb(color)),
+    colorToOklch:color => T.normalizeOklch(...T.okLabToOklch(T.colorToOkLab(color))),
+    colorToHsv:color => fromRGB('HSV',rgb(color).slice(0,3)),
+    rgbToHsv:(r,g,b,out=[]) => Object.assign(out,fromRGB('HSV',[r/255,g/255,b/255])),
+    srgbToOkhsv:(r,g,b) => {
+      const [h,s,v] = fromRGB('OkHsv',[r,g,b]);
+      return [h/360,s,v];
+    },
+    okhsvToSrgb:(h,s,v) => toRGB('OkHsv',[h*360,s,v]).map(clamp),
+    colorToOkhsv:color => T.srgbToOkhsv(...rgb(color)),
+    okhsvToColor:(h,s,v,alpha=1) => hex([...T.okhsvToSrgb(h,s,v),alpha]),
+    generateHsvHueColors:() => hueColors(h => Miuix.Hsv({h:h*360,s:100,v:100}).toColor()),
+    generateOkHsvHueColors:() => hueColors(h => T.okhsvToColor(h,1,1)),
+    generateOkLchHueColors:(l,c,steps) => hueColors(h => T.oklchToColor(l,c*.4,h*360),steps)
+  };
+  Miuix.Hsv = ({h,s,v}) => ({h,s,v,toColor:(alpha=1) => hex([...toRGB('HSV',[degrees(h),clamp(s/100),clamp(v/100)]),alpha])});
+  Miuix.OkHsv = ({h,s,v}) => ({h,s,v,toColor:alpha => T.okhsvToColor(h,s,v,alpha)});
+  Miuix.OkLab = ({l,a,b}) => ({l,a,b,toColor:alpha => T.okLabToColor([clamp(l/100),Math.min(100,Math.max(-100,a))*.004,Math.min(100,Math.max(-100,b))*.004],alpha)});
+  Miuix.OkLch = ({l,c,h}) => ({l,c,h,toColor:alpha => T.oklchToColor(l/100,c*.004,h,alpha)});
+  Miuix.toHsv = color => {
+    const [h,s,v] = T.colorToHsv(color);
+    return Miuix.Hsv({h,s:s*100,v:v*100});
+  };
+  Miuix.toOkLab = color => {
+    const [l,a,b] = T.colorToOkLab(color);
+    return Miuix.OkLab({l:l*100,a:a*250,b:b*250});
+  };
+  Miuix.toOkLch = color => {
+    const [l,c,h] = T.colorToOklch(color);
+    return Miuix.OkLch({l:l*100,c:c*250,h});
+  };
   // Browser approximation of seed-based theme roles, shared by light/dark modes.
   Miuix.setSeed = (seed,root = document.querySelector('.miuix')) => {
     if (!seed) {
@@ -132,8 +186,7 @@
     }
     get value() { return this.querySelector(':checked')?.value || ''; }
     set value(value) {
-      if (!/^#[\da-f]{6}([\da-f]{2})?$/i.test(value)) throw TypeError('Expected #RRGGBB or #RRGGBBAA');
-      const target = value.slice(1,7).match(/../g).map(n => parseInt(n,16)/255);
+      const target = rgb(value).slice(0,3);
       const gray = fromRGB('HSV',target)[1] < .05;
       let best = Infinity, nearest;
       for (const swatch of this.children) {
@@ -163,38 +216,52 @@
         return label.querySelector('input');
       });
       this.value=this.getAttribute('value') || '#3482ff';
+      // Preserve the requested channel even when another channel makes the colour achromatic.
+      if (this.initialChannels) {
+        this.coords=this.initialChannels;
+        this.rows.forEach((input,i)=>input.value=this.coords[i]);
+        this.draw();
+      }
       this.space.onchange=()=>this.reset();
       this.addEventListener('input',e=>{
         const i=this.rows.indexOf(e.target);
         if (i<0) return;
         this.coords[i]=e.target.valueAsNumber;
         this.draw();
+        this.onColorChanged?.(this.value);
       });
     }
     get value() {return hex([...this.rgb,this.coords[3]]);}
     set value(value) {
-      if (!/^#[\da-f]{6}([\da-f]{2})?$/i.test(value)) throw TypeError('Expected #RRGGBB or #RRGGBBAA');
-      const parts=value.slice(1).match(/../g).map(n=>parseInt(n,16)/255);
+      const parts=rgb(value);
       this.rgb=parts.slice(0,3);
       this.coords=[0,0,0,parts[3]??1];
       this.reset();
     }
     reset() {
       const space=this.space.value;
-      this.coords=[...fromRGB(space,this.rgb),this.coords[3]];
+      const lab = this.compose && rgbToLab(this.rgb);
+      const coords = lab && space==='OkLab' ? lab : lab && space==='OkLch' ? T.okLabToOklch(lab) : fromRGB(space,this.rgb);
+      this.coords=[...coords,this.coords[3]];
+      const limit = this.compose ? .3 : .4;
       this.rows.forEach((input,i)=>{
         const channel=channels[space][i];
         input.previousElementSibling.textContent=channel;
         input.setAttribute('aria-label',channel);
-        input.min='ab'.includes(channel)?-.4:0;
-        input.max=channel==='H'?360:'abC'.includes(channel)?.4:1;
+        input.min='ab'.includes(channel)?-limit:0;
+        input.max=channel==='H'?360:'ab'.includes(channel)?limit:channel==='C'?.4:1;
         input.step=channel==='H'?.1:.001;
         input.value=this.coords[i];
       });
       this.draw();
     }
+    convert(coord) {
+      if (this.compose && this.space.value==='OkLab') return T.okLabToRgb(coord);
+      if (this.compose && this.space.value==='OkLch') return T.okLabToRgb(T.oklchToOkLab(coord));
+      return toRGB(this.space.value,coord).map(clamp);
+    }
     draw() {
-      this.rgb=toRGB(this.space.value,this.coords).map(clamp);
+      this.rgb=this.convert(this.coords);
       this.style.setProperty('--color',this.value);
       this.querySelector('output').value=this.value.toUpperCase();
       this.rows.forEach((input,i)=>{
@@ -203,7 +270,7 @@
         const stops=Array.from({length:25},(_,j)=>{
           const coord=this.coords.slice();
           coord[i]=Number(input.min)+(input.max-input.min)*j/24;
-          return hex(i===3?[...this.rgb,coord[3]]:toRGB(this.space.value,coord));
+          return hex(i===3?[...this.rgb,coord[3]]:this.convert(coord));
         });
         input.style.backgroundImage=`linear-gradient(to right,${stops.join(',')})`;
       });

@@ -27,7 +27,8 @@ async function showCategory() {
   if (template && kind !== 'symbol') {
     const glass = loadScript('glassPresets.js').then(() => loadScript('miuix-glass.js'));
     try {
-      await Promise.all([glass, kind !== 'materials' && loadScript('miuix-color.js')]);
+      await Promise.all([glass, kind !== 'materials' && loadScript('miuix-color.js'),
+        kind === 'common' && loadScript('miuix-compose.js')]);
     } catch {
       if (selected.checked) {
         const previous = $('.gallery:not([hidden])').dataset.kind;
@@ -78,6 +79,13 @@ function mountControls(template) {
 
 function initCommon() {
   mountControls($('#commonOverlays'));
+  const {GlassCard, SliderPreference, RangeSliderPreference} = Miuix;
+  const brightness = {valueRange:[0,100], steps:99, showKeyPoints:true, keyPoints:[25,50,75]};
+  Miuix.mount($('#brightnessSettings'),GlassCard({content:[
+    SliderPreference({...brightness, title:'亮度', value:65, inputId:'brightness', valueText:n => `${n}%`}),
+    RangeSliderPreference({...brightness, title:'自动调节范围', value:[20,85], inputId:['low','high'],
+      valueText:([low,high]) => `${low}–${high}%`})
+  ]}));
   $('#notify').onchange = e => $('#preview').disabled = !e.target.checked;
   const intervalControls = $('#intervalSheet template');
   const wheel = intervalControls.content.querySelector('mx-wheel');

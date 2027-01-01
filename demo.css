@@ -36,9 +36,6 @@ h2 small { font-size: 12px; color: var(--mx-summary); font-weight: 400; overflow
 .actions .mx-btn mx-symbol:last-child { font-size: 16px; }
 .mx-tools .mx-icon-btn { background: none; }
 .mx-menu .destructive { color: var(--mx-error); }
-.mx-card { border-radius: 24px; }
-.mx-card .mx-row { min-height: 60px; border-radius: 22px; }
-.mx-card .mx-divider { border-color: var(--mx-track); }
 .stack { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
 .workspace:has(.mx-rail) { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; }
 .mx-rail > button { display: grid; place-content: center; }

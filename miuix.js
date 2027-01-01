@@ -33,19 +33,21 @@
       high.setAttribute('aria-valuemin', low.value);
       low.setAttribute('aria-valuemax', high.value);
     }
-    // The thumb centre travels between 14px and width - 14px.
+    const size = Number(track.dataset.mxThumbSize || 28);
     const position = value => {
       const fraction = max > min ? (value-min)/(max-min) : 0;
-      return `calc(${fraction*100}% + ${14-28*fraction}px)`;
+      return `calc(${fraction*100}% + ${size*(.5-fraction)}px)`;
     };
     const fill = group ? (input === low ? '--mx-start' : '--mx-end') : '--mx-fill';
-    if (points) {
+    if (points && !track.hasAttribute('data-mx-hide-points')) {
       const vertical = track.matches('.mx-vertical');
       const reverse = getComputedStyle(track).direction === 'rtl';
+      const radius = (group ? 3.855/28 : 1/7.5)*size;
       const dots = points.map(point => {
         const active = group ? point >= low.valueAsNumber && point <= high.valueAsNumber : point <= input.valueAsNumber;
         const pos = position(reverse ? max+min-point : point);
-        return `radial-gradient(circle at ${vertical ? '50% '+pos : pos+' 50%'},${active ? '#fff9' : 'var(--mx-hint)'} 3px,transparent 4px)`;
+        const color = active ? 'var(--mx-point-active)' : 'var(--mx-point)';
+        return `radial-gradient(circle at ${vertical ? '50% '+pos : pos+' 50%'},${color} ${radius-.25}px,transparent ${radius+.25}px)`;
       });
       track.style.setProperty('--mx-points',dots.join(',') || 'none');
     }
@@ -70,7 +72,7 @@
   }
 
   function snackbar(message, root = document.querySelector('.miuix'), options = {}) {
-    let host = root.querySelector('.mx-snackbar-host');
+    let host = root.matches?.('.mx-snackbar-host') ? root : root.querySelector('.mx-snackbar-host');
     if (!host) {
       host = document.createElement('div');
       host.className = 'mx-snackbar-host';
@@ -78,11 +80,13 @@
       host.setAttribute('aria-atomic','false');
       root.append(host);
     }
-    const bar = document.createElement('div');
-    bar.className = 'mx-snackbar';
-    const text = document.createElement('span');
-    text.textContent = message;
-    bar.append(text);
+    const bar = options.content ? options.content({visuals:options,dismiss:() => dismiss(),performAction:() => dismiss(0,true)}) : document.createElement('div');
+    bar.classList.add('mx-snackbar');
+    if (!options.content) {
+      const text = document.createElement('span');
+      text.textContent = message;
+      bar.append(text);
+    }
     const {label, run, withDismissAction, duration = 4000} = options;
     let resolve;
     const result = new Promise(done => resolve = done);
@@ -95,7 +99,7 @@
       const transform = direction ? `translateX(${direction * 100}%)` : 'translateY(12px)';
       bar.animate({transform,opacity:0},{duration:reduced.matches ? 0 : 180,fill:'forwards'}).finished.then(() => bar.remove());
     }
-    if (label) {
+    if (label && !options.content) {
       const button = document.createElement('button');
       button.className = 'mx-btn mx-primary';
       button.type = 'button';
@@ -107,7 +111,7 @@
       };
       bar.append(button);
     }
-    if (withDismissAction) {
+    if (withDismissAction && !options.content) {
       const close = document.createElement('button');
       close.type = 'button';
       close.setAttribute('aria-label','关闭');
@@ -134,21 +138,28 @@
       };
     };
     host.prepend(bar);
-    return {dismiss:() => dismiss(),result};
+    return {dismiss:() => dismiss(),performAction:() => dismiss(0,true),result};
   }
 
   // Keep the native popover's outside-click and Escape behavior.
   document.addEventListener('toggle', event => {
     const tip = event.target;
     if (!tip.matches('.mx-rich[popover]') || event.newState !== 'open') return;
-    const anchor = event.source || document.querySelector(`[popovertarget="${CSS.escape(tip.id)}"]`);
+    const anchor = event.source || tip.mxAnchor || document.querySelector(`[popovertarget="${CSS.escape(tip.id)}"]`);
     if (!anchor) return;
     const place = () => {
       const rect = anchor.getBoundingClientRect();
       const width = tip.offsetWidth, height = tip.offsetHeight;
-      const below = innerHeight - rect.bottom;
-      const top = below >= height + 16 || below >= rect.top ? rect.bottom + 8 : rect.top - height - 8;
-      tip.style.left = Math.max(8, Math.min(innerWidth-width-8,rect.left+(rect.width-width)/2)) + 'px';
+      const rtl = anchor.matches(':dir(rtl)');
+      const side = {Start:rtl ? 'Right' : 'Left',End:rtl ? 'Left' : 'Right'}[tip.dataset.position] ?? tip.dataset.position;
+      const horizontal = side === 'Left' || side === 'Right';
+      const before = horizontal ? rect.left : rect.top;
+      const after = horizontal ? innerWidth-rect.right : innerHeight-rect.bottom;
+      const needed = (horizontal ? width : height) + 16;
+      const flip = side === 'Above' || side === 'Left' ? before >= needed || before > after : after < needed && after < before;
+      const left = horizontal ? (flip ? rect.left-width-8 : rect.right+8) : rect.left+(rect.width-width)/2;
+      const top = horizontal ? rect.top+(rect.height-height)/2 : (flip ? rect.top-height-8 : rect.bottom+8);
+      tip.style.left = Math.max(8, Math.min(innerWidth-width-8,left)) + 'px';
       tip.style.top = Math.max(8, Math.min(innerHeight-height-8,top)) + 'px';
     };
     const events = new AbortController();
@@ -673,6 +684,7 @@
         if (!entry.header) anchor.classList.remove('mx-source');
         menu.inert = false;
         releaseMenu(entry);
+        menu.dispatchEvent(new Event('dismissfinished'));
       };
       closingMenus.set(menu,entry);
       animation.finished.then(entry.finish,entry.finish);
@@ -800,11 +812,12 @@
     const rtl = getComputedStyle(trigger).direction === 'rtl';
     const start = value ? rect.left+rect.width/2 <= innerWidth/2 : align === 'start' ? !rtl : rtl;
     const alignedLeft = align === 'center' ? rect.left+(rect.width-width)/2 : start ? rect.left : rect.right-width;
-    const minTop = Math.max(0,Math.min(12,rect.top));
-    const below = innerHeight-12-rect.top;
+    const margin = Number(menu.dataset.mxSafeMargin ?? 12);
+    const minTop = Math.max(0,Math.min(margin,rect.top));
+    const below = innerHeight-margin-rect.top;
     const down = secondary || height <= below || below >= rect.bottom-minTop;
-    const left = Math.max(12,Math.min(innerWidth-width-12,alignedLeft));
-    const top = Math.max(minTop,Math.min(innerHeight-height-12,down ? rect.top : rect.bottom-height));
+    const left = Math.max(margin,Math.min(innerWidth-width-margin,alignedLeft));
+    const top = Math.max(minTop,Math.min(innerHeight-height-margin,down ? rect.top : rect.bottom-height));
     const entry = {menu,trigger,anchor,layer,rect,left,top,width,height,secondary,home,copy,items,header,
       padding,radius,start,down,value,anchorTint,align,rtl,press,theme:root.dataset.theme,viewportWidth:innerWidth,viewportHeight:innerHeight};
     // Scrolling both the panel and its anchor equally leaves all animation offsets intact.
@@ -860,7 +873,8 @@
     if (stack.length && target.contains(stack[0].trigger)) dismiss(true,false);
   });
   document.addEventListener('scroll', e => {
-    if (stack.length && !stack.some(entry => entry.menu.contains(e.target))) dismiss(true,false);
+    // A wheel or another independent scroller does not move the popup anchor.
+    if (stack.length && e.target.contains(stack[0].trigger)) dismiss(true,false);
   }, true);
   document.addEventListener('keydown', e => {
     const entry = stack.at(-1);
@@ -900,10 +914,10 @@
     const opener = target.closest('[data-mx-open], .mx-dropdown > summary');
     if (opener) {
       if (opener.matches(':disabled,[aria-disabled=true]')) return;
-      const dialog = opener.dataset.mxOpen ? document.getElementById(opener.dataset.mxOpen) : opener.nextElementSibling;
+      const dialog = opener.mxPopup || (opener.dataset.mxOpen ? document.getElementById(opener.dataset.mxOpen) : opener.nextElementSibling);
       if (dialog?.matches('.mx-menu')) {
         event.preventDefault();
-        openMenu(opener,dialog);
+        openMenu(opener,dialog,opener.mxBounds?.());
         return;
       }
       if (!dialog) return;
@@ -954,7 +968,7 @@
         const selected = [...menu.querySelectorAll('[role=menuitemradio][aria-checked=true]')];
         const text = selected.map(choiceTitle).join(' · ');
         for (const owner of [trigger,entry.header || entry.copy]) {
-          const label = owner?.querySelector('.mx-value') || owner?.querySelector('.mx-summary');
+          const label = owner?.querySelector('.mx-value') || (!owner?.hasAttribute('data-mx-hide-value') && owner?.querySelector('.mx-summary'));
           if (label) label.textContent = text;
         }
         choice.value = item.value || choiceTitle(item);
@@ -971,8 +985,8 @@
     const clear = target.closest('.mx-clear');
     if (clear) {
       event.preventDefault();
-      const input = clear.closest('.mx-search,.mx-field').querySelector('input,textarea');
-      if (input.disabled || input.readOnly) return;
+      const input = clear.closest('.mx-search,.mx-field')?.querySelector('input,textarea');
+      if (!input || input.disabled || input.readOnly) return;
       input.value = '';
       input.dispatchEvent(new Event('input', {bubbles: true}));
       input.focus();
@@ -996,7 +1010,7 @@
     }
   });
 
-  window.Miuix = { version: '1.0.0rc5', init, setTheme, snackbar, updateSlider, openMenu };
+  window.Miuix = { version: '1.0.0rc6', init, setTheme, snackbar, updateSlider, openMenu };
   // Deferred scripts run while interactive. Let glass and controls attach before measuring layout.
   if (document.readyState === 'loading' || (document.readyState === 'interactive' && document.currentScript?.defer && !document.currentScript.async)) {
     // Resolve the theme before deferred glass scripts build their materials.

@@ -9,7 +9,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 root = Path(__file__).resolve().parent
 out = root / 'dist'
 library = ('miuix.css', 'miuix.js', 'glassPresets.js', 'miuix-glass.js',
-           'symbols.js', 'miuix-symbol.js', 'miuix-controls.js', 'miuix-color.js')
+           'symbols.js', 'miuix-symbol.js', 'miuix-controls.js', 'miuix-color.js',
+           'miuix-compose.js')
 version = re.search(r"window\.Miuix\s*=\s*\{\s*version:\s*'([^']+)'",
                     (root / 'miuix.js').read_text(encoding='utf-8'))[1]
 
